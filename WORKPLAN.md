@@ -41,19 +41,19 @@
 <!-- AUTOSTATUS:BEGIN -->
 ### Auto Status (generated)
 
-- 当前 Milestone: **M6**
-- 当前分支: `codex/m6-t29-deleted-true`
+- 当前 Milestone: **M7**
+- 当前分支: `codex/m7-t27-content-expansion`
 - 最近提交: `N/A`（用 `git rev-parse --short HEAD` 填）
-- 最近一次绿色检查: `2026-02-27 21:31Z`（T29 EditMode 全绿）
-- 当前 NEXT（唯一）：**T27**
-- 看板统计：DONE `27` / TODO `6`（T27–T28, T30–T33）
+- 最近一次绿色检查: `2026-02-27 21:49Z`（T27 EditMode 全绿）
+- 当前 NEXT（唯一）：**T28**
+- 看板统计：DONE `28` / TODO `5`（T28, T30–T33）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
-| EditMode tests | ✅ | 135/135 passed |
+| EditMode tests | ✅ | 139/139 passed |
 | PlayMode tests | ✅ | 7/7 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
@@ -105,7 +105,7 @@
 | T01–T24 | DONE | — | M1–M5 | 历史任务（引擎底座、确定性、存档、闭环、patch layer、reset等） | Codex | 已完成；详见 Archive/历史记录 |
 | **T25** | DONE | **P1** | **M6** | ThreatDefinition：数据驱动威胁配置 | Codex | ✅ 已完成：新增 `threats.json` + `ThreatDefinition`；`WorldThreatSpawner` 改为读取 ThreatDefinition（无硬编码 `investigation_case`） |
 | **T26** | DONE | **P1** | **M6** | Recipe `requiresGlobalAspects`：world-scope gate | Codex | ✅ 已完成：RecipeEngine 在 Resolve+Preview 匹配阶段评估 `requiresGlobalAspects`；StationView 传入 Progression globalAspects；新增 4 个 EditMode 测试 |
-| T27 | TODO | P2 | M7 | 内容扩展 Phase 1：多 Legacy + Recipe 长链 | Codex | ≥3 legacies；≥6 verbs；≥8 situations；≥5 linked chains；legacy 选择 UI |
+| T27 | DONE | P2 | M7 | 内容扩展 Phase 1：多 Legacy + Recipe 长链 | Codex | ✅ 已完成：新增 legacies `scholar/renegade`；verbs `ritual/rest/explore`；situations `ritual_situation/ritual_aftermath/rest_situation/explore_situation/explore_encounter`；linked chains `ritual_prepare→ritual_complete`、`ritual_invocation→ritual_seal`、`rest_brief→rest_deep`、`explore_depart→explore_find→explore_return`、`explore_scout→explore_report`；TableRoot 增加 legacy 选择面板 |
 | T28 | TODO | P2 | M8 | HUD 速度指示 + 暂停视觉 | Codex | speed 显示 `1×/2×/4×`；TimePasses 暂停提示；PlayMode test |
 | T29 | DONE | P3 | M6 | `deleted:true` 支持（ContentLoader） | Codex | ✅ 已完成：`deleted:true` 在合并层执行硬删除（移出最终 merged content/lookup），并在 debug/dry-run 结构中可见 |
 | T30 | TODO | P3 | M8 | Tooltip aspects 列表优化 | Codex | Tooltip 逐条显示 `key: value` + lifetime/stack 更可读 |

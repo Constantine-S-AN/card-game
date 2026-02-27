@@ -104,12 +104,16 @@ namespace CultistTech.Runtime.UI
         private bool _suppressMergeOnSpawn;
         private bool _isApplyingLoad;
         private bool _isLossFrozen;
+        private bool _legacySelectionPanelVisible;
         private float _worldElapsedSec;
         private int _simulationTick;
         private int _worldCycleCount;
         private CardView _selectedCard;
         private MagnetDecision _lastMagnetDecision;
         private TableTickStepAdapter _tickStepAdapter;
+        private RectTransform _legacySelectionPanelRoot;
+        private RectTransform _legacySelectionListRoot;
+        private readonly List<LegacySelectionEntryView> _legacySelectionEntries = new();
 
         private sealed class PendingMagnetSpawn
         {
@@ -119,6 +123,14 @@ namespace CultistTech.Runtime.UI
             public string preferredSlotId = string.Empty;
             public int laneIndex;
             public bool allowMerge = true;
+        }
+
+        private sealed class LegacySelectionEntryView
+        {
+            public string legacyId = string.Empty;
+            public Button button;
+            public Image background;
+            public TMP_Text label;
         }
 
         private readonly struct SavedCardLoadEntry
@@ -240,6 +252,7 @@ namespace CultistTech.Runtime.UI
             investigationView?.Refresh();
 
             UpdateTimeMarkerText();
+            RefreshLegacySelectionPanel();
         }
 
         private void TickWorldLoopStep(float simDt)
@@ -1287,13 +1300,7 @@ namespace CultistTech.Runtime.UI
             investigationView?.Initialize(this, _content, FindStationByVerbId("investigation"));
             worldPanelView?.SetVisible(_content.GetWorld().showWorldPanel);
             _worldLoopSystem?.Update(0f);
-            if (_runLoopSystem != null && _runLoopSystem.State == RunState.SelectingLegacy)
-            {
-                _runLoopSystem.StartRun(
-                    _runLoopSystem.CurrentLegacyId,
-                    _worldCycleCount,
-                    SpawnLegacyStarterCard);
-            }
+            RefreshLegacySelectionPanel(forceRefresh: true);
 
             if (spawnStarterButton != null)
             {
@@ -1705,6 +1712,7 @@ namespace CultistTech.Runtime.UI
                 RefreshEndingOverlay();
                 _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
                 UpdateTimeMarkerText();
+                RefreshLegacySelectionPanel(forceRefresh: true);
             }
             finally
             {
@@ -2763,7 +2771,7 @@ namespace CultistTech.Runtime.UI
                 _seededRng,
                 preferredLegacyId,
                 SpawnLegacyStarterCard,
-                startRunImmediately: true);
+                startRunImmediately: false);
 
             _simulationTick = 0;
             _worldElapsedSec = 0f;
@@ -2778,7 +2786,8 @@ namespace CultistTech.Runtime.UI
             RefreshEndingOverlay();
             _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
             UpdateTimeMarkerText();
-            SetStatus("Run reset.");
+            RefreshLegacySelectionPanel(forceRefresh: true);
+            SetStatus("Run reset. Select a legacy to begin.");
         }
 
         private void HandleEndingRestartRequested()
@@ -2805,6 +2814,320 @@ namespace CultistTech.Runtime.UI
             }
 
             endingOverlayPanel.ResetDisplayState();
+        }
+
+        private void TryStartLegacyFromSelection(string legacyId)
+        {
+            if (_runLoopSystem == null || string.IsNullOrWhiteSpace(legacyId))
+            {
+                return;
+            }
+
+            if (!_runLoopSystem.StartRun(legacyId, _worldCycleCount, SpawnLegacyStarterCard))
+            {
+                return;
+            }
+
+            if (_content != null && _content.TryGetLegacy(legacyId, out var legacy))
+            {
+                var title = string.IsNullOrWhiteSpace(legacy.title) ? legacy.id : legacy.title;
+                SetStatus($"Legacy selected: {title}");
+            }
+            else
+            {
+                SetStatus("Legacy selected.");
+            }
+
+            RefreshLegacySelectionPanel(forceRefresh: true);
+        }
+
+        private void RefreshLegacySelectionPanel(bool forceRefresh = false)
+        {
+            if (_runLoopSystem == null || _content == null)
+            {
+                return;
+            }
+
+            var panelRoot = EnsureLegacySelectionPanelRoot();
+            if (panelRoot == null)
+            {
+                return;
+            }
+
+            var shouldShow = _runLoopSystem.State == RunState.SelectingLegacy;
+            if (panelRoot.gameObject.activeSelf != shouldShow)
+            {
+                panelRoot.gameObject.SetActive(shouldShow);
+            }
+
+            if (!shouldShow)
+            {
+                _legacySelectionPanelVisible = false;
+                return;
+            }
+
+            if (forceRefresh || _legacySelectionEntries.Count == 0)
+            {
+                RebuildLegacySelectionEntries();
+            }
+
+            var currentLegacyId = _runLoopSystem.CurrentLegacyId ?? string.Empty;
+            foreach (var entry in _legacySelectionEntries)
+            {
+                if (entry == null || entry.label == null || entry.background == null)
+                {
+                    continue;
+                }
+
+                if (!_content.TryGetLegacy(entry.legacyId, out var legacy))
+                {
+                    continue;
+                }
+
+                var title = string.IsNullOrWhiteSpace(legacy.title) ? legacy.id : legacy.title;
+                var description = string.IsNullOrWhiteSpace(legacy.description)
+                    ? "No description."
+                    : legacy.description.Trim();
+                var isSelected = string.Equals(entry.legacyId, currentLegacyId, StringComparison.Ordinal);
+                entry.label.text = $"{title}\n<size=74%>{description}</size>";
+                entry.background.color = isSelected
+                    ? new Color(0.34f, 0.58f, 0.38f, 0.98f)
+                    : new Color(0.19f, 0.24f, 0.32f, 0.96f);
+            }
+
+            if (!_legacySelectionPanelVisible || forceRefresh)
+            {
+                SetStatus("Select a legacy to begin.");
+            }
+
+            _legacySelectionPanelVisible = true;
+        }
+
+        private void RebuildLegacySelectionEntries()
+        {
+            if (_legacySelectionListRoot == null)
+            {
+                return;
+            }
+
+            foreach (var entry in _legacySelectionEntries)
+            {
+                if (entry?.button != null)
+                {
+                    entry.button.onClick.RemoveAllListeners();
+                }
+            }
+
+            for (var index = _legacySelectionListRoot.childCount - 1; index >= 0; index -= 1)
+            {
+                var child = _legacySelectionListRoot.GetChild(index);
+                if (child == null)
+                {
+                    continue;
+                }
+
+                child.SetParent(null, false);
+
+                if (Application.isPlaying)
+                {
+                    Destroy(child.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(child.gameObject);
+                }
+            }
+
+            _legacySelectionEntries.Clear();
+
+            foreach (var legacy in _content.GetLegacies()
+                         .Where(item => item != null && !string.IsNullOrWhiteSpace(item.id))
+                         .OrderBy(item => item.id, StringComparer.Ordinal))
+            {
+                var entry = CreateLegacySelectionEntry(_legacySelectionListRoot, legacy.id);
+                if (entry?.button == null)
+                {
+                    continue;
+                }
+
+                var localLegacyId = legacy.id;
+                entry.button.onClick.AddListener(() => TryStartLegacyFromSelection(localLegacyId));
+                _legacySelectionEntries.Add(entry);
+            }
+        }
+
+        private RectTransform EnsureLegacySelectionPanelRoot()
+        {
+            if (_legacySelectionPanelRoot != null && _legacySelectionListRoot != null)
+            {
+                return _legacySelectionPanelRoot;
+            }
+
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return null;
+            }
+
+            if (_legacySelectionPanelRoot == null)
+            {
+                var panelObject = new GameObject("LegacySelectionPanel", typeof(RectTransform), typeof(Image));
+                _legacySelectionPanelRoot = panelObject.GetComponent<RectTransform>();
+                _legacySelectionPanelRoot.SetParent(root, false);
+                _legacySelectionPanelRoot.anchorMin = Vector2.zero;
+                _legacySelectionPanelRoot.anchorMax = Vector2.one;
+                _legacySelectionPanelRoot.offsetMin = Vector2.zero;
+                _legacySelectionPanelRoot.offsetMax = Vector2.zero;
+
+                var panelImage = panelObject.GetComponent<Image>();
+                panelImage.color = new Color(0f, 0f, 0f, 0.55f);
+                panelImage.raycastTarget = true;
+
+                var cardObject = new GameObject(
+                    "LegacySelectionCard",
+                    typeof(RectTransform),
+                    typeof(Image),
+                    typeof(VerticalLayoutGroup),
+                    typeof(ContentSizeFitter));
+                var cardRect = cardObject.GetComponent<RectTransform>();
+                cardRect.SetParent(_legacySelectionPanelRoot, false);
+                cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRect.pivot = new Vector2(0.5f, 0.5f);
+                cardRect.sizeDelta = new Vector2(720f, 0f);
+
+                var cardImage = cardObject.GetComponent<Image>();
+                cardImage.color = new Color(0.08f, 0.12f, 0.17f, 0.98f);
+
+                var cardLayout = cardObject.GetComponent<VerticalLayoutGroup>();
+                cardLayout.padding = new RectOffset(28, 28, 24, 24);
+                cardLayout.spacing = 12f;
+                cardLayout.childControlWidth = true;
+                cardLayout.childControlHeight = true;
+                cardLayout.childForceExpandWidth = true;
+                cardLayout.childForceExpandHeight = false;
+
+                var cardFitter = cardObject.GetComponent<ContentSizeFitter>();
+                cardFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                cardFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+                var titleObject = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                var titleRect = titleObject.GetComponent<RectTransform>();
+                titleRect.SetParent(cardRect, false);
+                titleRect.sizeDelta = new Vector2(0f, 44f);
+                var titleLayout = titleObject.GetComponent<LayoutElement>();
+                titleLayout.preferredHeight = 44f;
+                var titleText = titleObject.GetComponent<TextMeshProUGUI>();
+                titleText.text = "Choose Legacy";
+                titleText.alignment = TextAlignmentOptions.Left;
+                titleText.enableAutoSizing = true;
+                titleText.fontSizeMin = 22f;
+                titleText.fontSizeMax = 40f;
+                titleText.color = new Color(0.94f, 0.92f, 0.86f, 1f);
+
+                var hintObject = new GameObject("Hint", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                var hintRect = hintObject.GetComponent<RectTransform>();
+                hintRect.SetParent(cardRect, false);
+                var hintLayout = hintObject.GetComponent<LayoutElement>();
+                hintLayout.preferredHeight = 32f;
+                var hintText = hintObject.GetComponent<TextMeshProUGUI>();
+                hintText.text = "Select one legacy to start the run.";
+                hintText.alignment = TextAlignmentOptions.Left;
+                hintText.enableAutoSizing = true;
+                hintText.fontSizeMin = 14f;
+                hintText.fontSizeMax = 24f;
+                hintText.color = new Color(0.8f, 0.86f, 0.92f, 1f);
+
+                var listObject = new GameObject(
+                    "LegacyList",
+                    typeof(RectTransform),
+                    typeof(VerticalLayoutGroup),
+                    typeof(ContentSizeFitter));
+                _legacySelectionListRoot = listObject.GetComponent<RectTransform>();
+                _legacySelectionListRoot.SetParent(cardRect, false);
+                _legacySelectionListRoot.anchorMin = new Vector2(0f, 1f);
+                _legacySelectionListRoot.anchorMax = new Vector2(1f, 1f);
+                _legacySelectionListRoot.pivot = new Vector2(0.5f, 1f);
+                _legacySelectionListRoot.sizeDelta = new Vector2(0f, 0f);
+
+                var listLayout = listObject.GetComponent<VerticalLayoutGroup>();
+                listLayout.spacing = 10f;
+                listLayout.padding = new RectOffset(0, 0, 4, 0);
+                listLayout.childControlWidth = true;
+                listLayout.childControlHeight = true;
+                listLayout.childForceExpandWidth = true;
+                listLayout.childForceExpandHeight = false;
+
+                var listFitter = listObject.GetComponent<ContentSizeFitter>();
+                listFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                listFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            }
+
+            if (_legacySelectionPanelRoot != null)
+            {
+                _legacySelectionPanelRoot.gameObject.SetActive(false);
+            }
+
+            return _legacySelectionPanelRoot;
+        }
+
+        private static LegacySelectionEntryView CreateLegacySelectionEntry(RectTransform parent, string legacyId)
+        {
+            if (parent == null || string.IsNullOrWhiteSpace(legacyId))
+            {
+                return null;
+            }
+
+            var buttonObject = new GameObject(
+                $"LegacyEntry_{legacyId}",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button),
+                typeof(LayoutElement));
+            var buttonRect = buttonObject.GetComponent<RectTransform>();
+            buttonRect.SetParent(parent, false);
+            buttonRect.anchorMin = new Vector2(0f, 1f);
+            buttonRect.anchorMax = new Vector2(1f, 1f);
+            buttonRect.pivot = new Vector2(0.5f, 1f);
+            buttonRect.sizeDelta = new Vector2(0f, 78f);
+
+            var layout = buttonObject.GetComponent<LayoutElement>();
+            layout.preferredHeight = 78f;
+            layout.minHeight = 72f;
+            layout.flexibleWidth = 1f;
+
+            var image = buttonObject.GetComponent<Image>();
+            image.color = new Color(0.19f, 0.24f, 0.32f, 0.96f);
+            image.raycastTarget = true;
+
+            var button = buttonObject.GetComponent<Button>();
+
+            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var labelRect = labelObject.GetComponent<RectTransform>();
+            labelRect.SetParent(buttonRect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(14f, 8f);
+            labelRect.offsetMax = new Vector2(-14f, -8f);
+
+            var labelText = labelObject.GetComponent<TextMeshProUGUI>();
+            labelText.text = legacyId;
+            labelText.alignment = TextAlignmentOptions.TopLeft;
+            labelText.enableAutoSizing = true;
+            labelText.fontSizeMin = 11f;
+            labelText.fontSizeMax = 24f;
+            labelText.textWrappingMode = TextWrappingModes.Normal;
+            labelText.overflowMode = TextOverflowModes.Overflow;
+            labelText.color = new Color(0.95f, 0.96f, 0.97f, 1f);
+            labelText.raycastTarget = false;
+
+            return new LegacySelectionEntryView
+            {
+                legacyId = legacyId,
+                button = button,
+                background = image,
+                label = labelText
+            };
         }
 
         private void HandleWorldLoopStateChanged(

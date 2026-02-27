@@ -17,7 +17,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "progress", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "progress",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "This recipe is gated by a global aspect for testing."
     },
@@ -26,17 +31,38 @@
       "verbId": "study",
       "label": "Frontier Under Pressure",
       "priority": 245,
-      "requiresTagsAll": ["book", "tool", "season"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "pressure": 1, "insight": 1 },
+      "requiresTagsAll": [
+        "book",
+        "tool",
+        "season"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "pressure": 1,
+        "insight": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["note"],
+        "byId": [
+          "note"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "stress", "weight": 70, "min": 1, "max": 1 },
-        { "id": "progress", "weight": 30, "min": 1, "max": 1 }
+        {
+          "id": "stress",
+          "weight": 70,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "progress",
+          "weight": 30,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "The season squeezes every line into urgency."
     },
@@ -45,17 +71,38 @@
       "verbId": "study",
       "label": "Calm Reading Window",
       "priority": 240,
-      "requiresTagsAll": ["book", "tool", "season"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "calm": 1, "insight": 1 },
+      "requiresTagsAll": [
+        "book",
+        "tool",
+        "season"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "calm": 1,
+        "insight": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["note"],
+        "byId": [
+          "note"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "lore", "weight": 65, "min": 1, "max": 1 },
-        { "id": "idea", "weight": 35, "min": 1, "max": 1 }
+        {
+          "id": "lore",
+          "weight": 65,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "idea",
+          "weight": 35,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "A quiet interval lets details settle into form."
     },
@@ -64,17 +111,37 @@
       "verbId": "study",
       "label": "Sharpened Notes",
       "priority": 220,
-      "requiresTagsAll": ["book", "tool", "resource"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "insight": 1 },
+      "requiresTagsAll": [
+        "book",
+        "tool",
+        "resource"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "insight": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["note"],
+        "byId": [
+          "note"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "progress", "weight": 85, "min": 1, "max": 2 },
-        { "id": "lore", "weight": 15, "min": 1, "max": 1 }
+        {
+          "id": "progress",
+          "weight": 85,
+          "min": 1,
+          "max": 2
+        },
+        {
+          "id": "lore",
+          "weight": 15,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "The note yields a clean step forward."
     },
@@ -83,11 +150,22 @@
       "verbId": "study",
       "label": "Refine Fragments",
       "priority": 210,
-      "requiresTagsAll": ["book", "lore", "tool"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "insight": 2 },
+      "requiresTagsAll": [
+        "book",
+        "lore",
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "insight": 2
+      },
       "challenges": [
-        { "aspectKey": "insight", "difficulty": 5 }
+        {
+          "aspectKey": "insight",
+          "difficulty": 5
+        }
       ],
       "consume": {
         "byTag": [],
@@ -95,14 +173,34 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "progress", "weight": 70, "min": 1, "max": 1 },
-        { "id": "idea", "weight": 30, "min": 1, "max": 1 }
+        {
+          "id": "progress",
+          "weight": 70,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "idea",
+          "weight": 30,
+          "min": 1,
+          "max": 1
+        }
       ],
       "successOutputs": [
-        { "id": "lore", "weight": 100, "min": 2, "max": 2 }
+        {
+          "id": "lore",
+          "weight": 100,
+          "min": 2,
+          "max": 2
+        }
       ],
       "failureOutputs": [
-        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "The fragments connect into a practical pattern."
     },
@@ -111,17 +209,36 @@
       "verbId": "study",
       "label": "Isolated Glimmer",
       "priority": 190,
-      "requiresTagsAll": ["book", "resource"],
-      "forbidsTagsAny": ["tool"],
-      "minAspects": { "insight": 1 },
+      "requiresTagsAll": [
+        "book",
+        "resource"
+      ],
+      "forbidsTagsAny": [
+        "tool"
+      ],
+      "minAspects": {
+        "insight": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["note"],
+        "byId": [
+          "note"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "idea", "weight": 65, "min": 1, "max": 1 },
-        { "id": "lore", "weight": 35, "min": 1, "max": 1 }
+        {
+          "id": "idea",
+          "weight": 65,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "lore",
+          "weight": 35,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "A quick thought appears at the page edge."
     },
@@ -130,17 +247,34 @@
       "verbId": "study",
       "label": "Thin Memory",
       "priority": 180,
-      "requiresTagsAll": ["book", "lore"],
-      "forbidsTagsAny": ["tool"],
-      "minAspects": { "insight": 2 },
+      "requiresTagsAll": [
+        "book",
+        "lore"
+      ],
+      "forbidsTagsAny": [
+        "tool"
+      ],
+      "minAspects": {
+        "insight": 2
+      },
       "consume": {
         "byTag": [],
         "byId": [],
         "keepRest": true
       },
       "outputs": [
-        { "id": "idea", "weight": 40, "min": 1, "max": 1 },
-        { "id": "faded_idea", "weight": 60, "min": 1, "max": 1 }
+        {
+          "id": "idea",
+          "weight": 40,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "faded_idea",
+          "weight": 60,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "The memory is useful, but thin."
     },
@@ -149,8 +283,12 @@
       "verbId": "study",
       "label": "Idle Scribble",
       "priority": 170,
-      "requiresTagsAll": ["tool"],
-      "forbidsTagsAny": ["book"],
+      "requiresTagsAll": [
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "book"
+      ],
       "minAspects": {},
       "consume": {
         "byTag": [],
@@ -158,7 +296,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "faded_idea", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "faded_idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Without a subject, the pen traces only scraps."
     },
@@ -167,31 +310,47 @@
       "verbId": "study",
       "label": "Seasonal Baseline Study",
       "priority": 165,
-      "requiresTagsAll": ["book", "season"],
-      "forbidsTagsAny": ["tool"],
+      "requiresTagsAll": [
+        "book",
+        "season"
+      ],
+      "forbidsTagsAny": [
+        "tool"
+      ],
       "minAspects": {},
       "challenges": [
-        { "aspectKey": "insight", "difficulty": 3 }
+        {
+          "aspectKey": "insight",
+          "difficulty": 3
+        }
       ],
-      "linked": ["recipe_study_followup"],
+      "linked": [
+        "recipe_study_followup"
+      ],
       "alts": [
         {
           "id": "recipe_study_pressure",
           "chance": 0.5,
           "seek": true,
-          "requiresTagsAll": ["pressure"]
+          "requiresTagsAll": [
+            "pressure"
+          ]
         }
       ],
       "mutations": [
         {
           "target": "inputs",
-          "delta": { "fatigue": 1 }
+          "delta": {
+            "fatigue": 1
+          }
         }
       ],
       "xtriggers": [
         {
           "target": "inputs",
-          "ifAspectsAtLeast": { "fatigue": 3 },
+          "ifAspectsAtLeast": {
+            "fatigue": 3
+          },
           "transformTo": "trouble"
         }
       ],
@@ -209,13 +368,28 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "lore", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "lore",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "successOutputs": [
-        { "id": "lore", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "lore",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "failureOutputs": [
-        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "You draft a clean baseline before deeper synthesis."
     },
@@ -224,7 +398,9 @@
       "verbId": "study",
       "label": "Subject Pass",
       "priority": 160,
-      "requiresTagsAll": ["book"],
+      "requiresTagsAll": [
+        "book"
+      ],
       "forbidsTagsAny": [],
       "minAspects": {},
       "consume": {
@@ -233,8 +409,18 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "lore", "weight": 70, "min": 1, "max": 1 },
-        { "id": "faded_idea", "weight": 30, "min": 1, "max": 1 }
+        {
+          "id": "lore",
+          "weight": 70,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "faded_idea",
+          "weight": 30,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "You gather a few stable facts."
     },
@@ -243,7 +429,9 @@
       "verbId": "study",
       "label": "Study Followup Pass",
       "priority": 150,
-      "requiresTagsAll": ["fsm_followup"],
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
       "forbidsTagsAny": [],
       "minAspects": {},
       "consume": {
@@ -252,7 +440,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "idea", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "The second pass locks the lesson in place."
     },
@@ -261,7 +454,9 @@
       "verbId": "study",
       "label": "Pressure Seizure Study",
       "priority": 149,
-      "requiresTagsAll": ["fsm_pressure"],
+      "requiresTagsAll": [
+        "fsm_pressure"
+      ],
       "forbidsTagsAny": [],
       "minAspects": {},
       "consume": {
@@ -270,7 +465,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "stress", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "stress",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Pressure hijacks the study and leaves only strain."
     },
@@ -279,11 +479,15 @@
       "verbId": "study",
       "label": "Residue Cycle",
       "priority": 120,
-      "requiresTagsAll": ["residue"],
+      "requiresTagsAll": [
+        "residue"
+      ],
       "forbidsTagsAny": [],
       "minAspects": {},
       "consume": {
-        "byTag": ["residue"],
+        "byTag": [
+          "residue"
+        ],
         "byId": [],
         "keepRest": true
       },
@@ -296,8 +500,18 @@
         }
       ],
       "outputs": [
-        { "id": "idea", "weight": 20, "min": 1, "max": 1 },
-        { "id": "faded_idea", "weight": 80, "min": 1, "max": 1 }
+        {
+          "id": "idea",
+          "weight": 20,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "faded_idea",
+          "weight": 80,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Most remnants stay dim."
     },
@@ -315,7 +529,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "faded_idea", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "faded_idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Nothing lines up; only a weak trace remains."
     },
@@ -324,17 +543,37 @@
       "verbId": "work",
       "label": "Coin Optimization",
       "priority": 220,
-      "requiresTagsAll": ["resource", "money", "tool"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "wealth": 1 },
+      "requiresTagsAll": [
+        "resource",
+        "money",
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "wealth": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["coin"],
+        "byId": [
+          "coin"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "coin", "weight": 82, "min": 2, "max": 2 },
-        { "id": "stress", "weight": 18, "min": 1, "max": 1 }
+        {
+          "id": "coin",
+          "weight": 82,
+          "min": 2,
+          "max": 2
+        },
+        {
+          "id": "stress",
+          "weight": 18,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "You turn one coin into a better result, sometimes at a cost."
     },
@@ -343,17 +582,37 @@
       "verbId": "work",
       "label": "Draft Contract",
       "priority": 210,
-      "requiresTagsAll": ["resource", "paper", "tool"],
-      "forbidsTagsAny": ["hazard"],
-      "minAspects": { "insight": 1 },
+      "requiresTagsAll": [
+        "resource",
+        "paper",
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "insight": 1
+      },
       "consume": {
         "byTag": [],
-        "byId": ["note"],
+        "byId": [
+          "note"
+        ],
         "keepRest": true
       },
       "outputs": [
-        { "id": "coin", "weight": 72, "min": 1, "max": 2 },
-        { "id": "stress", "weight": 28, "min": 1, "max": 1 }
+        {
+          "id": "coin",
+          "weight": 72,
+          "min": 1,
+          "max": 2
+        },
+        {
+          "id": "stress",
+          "weight": 28,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Paperwork pays, but the pace bites back."
     },
@@ -362,17 +621,34 @@
       "verbId": "work",
       "label": "Slow Exchange",
       "priority": 190,
-      "requiresTagsAll": ["resource", "money"],
-      "forbidsTagsAny": ["tool"],
-      "minAspects": { "wealth": 1 },
+      "requiresTagsAll": [
+        "resource",
+        "money"
+      ],
+      "forbidsTagsAny": [
+        "tool"
+      ],
+      "minAspects": {
+        "wealth": 1
+      },
       "consume": {
         "byTag": [],
         "byId": [],
         "keepRest": true
       },
       "outputs": [
-        { "id": "coin", "weight": 55, "min": 1, "max": 1 },
-        { "id": "fatigue", "weight": 45, "min": 1, "max": 1 }
+        {
+          "id": "coin",
+          "weight": 55,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "fatigue",
+          "weight": 45,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Slow trade keeps the lights on."
     },
@@ -381,17 +657,33 @@
       "verbId": "work",
       "label": "Hard Push",
       "priority": 180,
-      "requiresTagsAll": ["resource"],
-      "forbidsTagsAny": ["tool"],
+      "requiresTagsAll": [
+        "resource"
+      ],
+      "forbidsTagsAny": [
+        "tool"
+      ],
       "minAspects": {},
       "consume": {
-        "byTag": ["resource"],
+        "byTag": [
+          "resource"
+        ],
         "byId": [],
         "keepRest": true
       },
       "outputs": [
-        { "id": "fatigue", "weight": 60, "min": 1, "max": 1 },
-        { "id": "coin", "weight": 40, "min": 1, "max": 1 }
+        {
+          "id": "fatigue",
+          "weight": 60,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "coin",
+          "weight": 40,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "You force an output with brute effort."
     },
@@ -400,8 +692,12 @@
       "verbId": "work",
       "label": "Empty Prep",
       "priority": 170,
-      "requiresTagsAll": ["tool"],
-      "forbidsTagsAny": ["resource"],
+      "requiresTagsAll": [
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "resource"
+      ],
       "minAspects": {},
       "consume": {
         "byTag": [],
@@ -409,7 +705,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Preparation without input drains you."
     },
@@ -418,17 +719,34 @@
       "verbId": "work",
       "label": "Pressure Rebound",
       "priority": 165,
-      "requiresTagsAll": ["pressure", "tool"],
+      "requiresTagsAll": [
+        "pressure",
+        "tool"
+      ],
       "forbidsTagsAny": [],
-      "minAspects": { "pressure": 1 },
+      "minAspects": {
+        "pressure": 1
+      },
       "consume": {
-        "byTag": ["pressure"],
+        "byTag": [
+          "pressure"
+        ],
         "byId": [],
         "keepRest": true
       },
       "outputs": [
-        { "id": "trouble", "weight": 45, "min": 1, "max": 1 },
-        { "id": "coin", "weight": 55, "min": 1, "max": 1 }
+        {
+          "id": "trouble",
+          "weight": 45,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "coin",
+          "weight": 55,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Working through pressure can backfire."
     },
@@ -437,7 +755,9 @@
       "verbId": "work",
       "label": "Steady Shift",
       "priority": 120,
-      "requiresTagsAll": ["resource"],
+      "requiresTagsAll": [
+        "resource"
+      ],
       "forbidsTagsAny": [],
       "minAspects": {},
       "consume": {
@@ -446,8 +766,18 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "coin", "weight": 65, "min": 1, "max": 1 },
-        { "id": "fatigue", "weight": 35, "min": 1, "max": 1 }
+        {
+          "id": "coin",
+          "weight": 65,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "fatigue",
+          "weight": 35,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Steady effort yields a modest return."
     },
@@ -465,7 +795,12 @@
         "keepRest": true
       },
       "outputs": [
-        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
       ],
       "message": "Unfocused labor only creates fatigue."
     },
@@ -484,6 +819,391 @@
       },
       "outputs": [],
       "message": "The case keeps moving."
+    },
+    {
+      "id": "ritual_prepare",
+      "verbId": "ritual",
+      "label": "Ritual Preparation",
+      "priority": 240,
+      "requiresTagsAll": [
+        "resource",
+        "tool"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "craft": 1
+      },
+      "linked": [
+        "ritual_complete"
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [
+          "note"
+        ],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You assemble the rite in a workable order."
+    },
+    {
+      "id": "ritual_complete",
+      "verbId": "ritual",
+      "label": "Ritual Completion",
+      "priority": 230,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "progress",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "The prepared rite resolves cleanly."
+    },
+    {
+      "id": "ritual_invocation",
+      "verbId": "ritual",
+      "label": "Ritual Invocation",
+      "priority": 220,
+      "requiresTagsAll": [
+        "mystique"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {
+        "mystique": 1
+      },
+      "linked": [
+        "ritual_seal"
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "notoriety_1",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "A visible sign escapes the circle."
+    },
+    {
+      "id": "ritual_seal",
+      "verbId": "ritual",
+      "label": "Ritual Seal",
+      "priority": 210,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "mystique_1",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You seal the work before it spills further."
+    },
+    {
+      "id": "ritual_fallback",
+      "verbId": "ritual",
+      "label": "Ritual Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "Without structure, the ritual only drains you."
+    },
+    {
+      "id": "rest_brief",
+      "verbId": "rest",
+      "label": "Brief Rest",
+      "priority": 220,
+      "requiresTagsAll": [
+        "pressure"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {},
+      "linked": [
+        "rest_deep"
+      ],
+      "consume": {
+        "byTag": [
+          "pressure"
+        ],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "mood_1",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "A short pause eases immediate strain."
+    },
+    {
+      "id": "rest_deep",
+      "verbId": "rest",
+      "label": "Deep Rest",
+      "priority": 210,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "health_a",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "The deeper pause restores durable composure."
+    },
+    {
+      "id": "rest_fallback",
+      "verbId": "rest",
+      "label": "Rest Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "faded_idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You idle but fail to recover meaningfully."
+    },
+    {
+      "id": "explore_depart",
+      "verbId": "explore",
+      "label": "Explore Departure",
+      "priority": 230,
+      "requiresTagsAll": [
+        "resource",
+        "thought"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {},
+      "linked": [
+        "explore_find"
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "note",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You map a route and move out."
+    },
+    {
+      "id": "explore_find",
+      "verbId": "explore",
+      "label": "Explore Find",
+      "priority": 220,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "linked": [
+        "explore_return"
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "lore",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "The route reveals a useful lead."
+    },
+    {
+      "id": "explore_return",
+      "verbId": "explore",
+      "label": "Explore Return",
+      "priority": 210,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "progress",
+          "weight": 60,
+          "min": 1,
+          "max": 1
+        },
+        {
+          "id": "coin",
+          "weight": 40,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You return with practical gains."
+    },
+    {
+      "id": "explore_scout",
+      "verbId": "explore",
+      "label": "Explore Scout",
+      "priority": 205,
+      "requiresTagsAll": [
+        "resource",
+        "mood"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "linked": [
+        "explore_report"
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "rumor_1",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You scout quickly and gather loose signals."
+    },
+    {
+      "id": "explore_report",
+      "verbId": "explore",
+      "label": "Explore Report",
+      "priority": 200,
+      "requiresTagsAll": [
+        "fsm_followup"
+      ],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "coin",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "You file the findings for immediate pay."
+    },
+    {
+      "id": "explore_fallback",
+      "verbId": "explore",
+      "label": "Explore Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "fatigue",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "Wandering without prep yields only exhaustion."
     }
   ]
 }

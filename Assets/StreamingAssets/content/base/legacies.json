@@ -6,10 +6,72 @@
       "title": "Aspirant",
       "description": "You begin with modest tools and a fragile ambition.",
       "startingElements": [
-        { "id": "note", "count": 1 },
-        { "id": "tool_pen", "count": 1 },
-        { "id": "coin", "count": 1 },
-        { "id": "mood_1", "count": 1 }
+        {
+          "id": "note",
+          "count": 1
+        },
+        {
+          "id": "tool_pen",
+          "count": 1
+        },
+        {
+          "id": "coin",
+          "count": 1
+        },
+        {
+          "id": "mood_1",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "scholar",
+      "title": "Scholar",
+      "description": "You begin with heavy notes and a brittle calm.",
+      "startingElements": [
+        {
+          "id": "note",
+          "count": 2
+        },
+        {
+          "id": "lore",
+          "count": 1
+        },
+        {
+          "id": "tool_pen",
+          "count": 1
+        },
+        {
+          "id": "mood_1",
+          "count": 1
+        },
+        {
+          "id": "fatigue",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "renegade",
+      "title": "Renegade",
+      "description": "You start funded and fast, but danger already notices you.",
+      "startingElements": [
+        {
+          "id": "coin",
+          "count": 3
+        },
+        {
+          "id": "progress",
+          "count": 1
+        },
+        {
+          "id": "mood_1",
+          "count": 1
+        },
+        {
+          "id": "notoriety_1",
+          "count": 1
+        }
       ]
     }
   ]
