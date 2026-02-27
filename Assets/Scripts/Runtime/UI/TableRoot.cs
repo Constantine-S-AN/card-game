@@ -1162,7 +1162,8 @@ namespace CultistTech.Runtime.UI
                 () => _pendingEventQueue.ExportExecutedKeys(),
                 () => _induceThrottleState.ExportGlobalCountsByKey(),
                 () => _induceThrottleState.ExportCooldownUntilByKey(),
-                () => _runLoopSystem != null ? _runLoopSystem.CreateSaveState() : new RunLoopSave());
+                () => _runLoopSystem != null ? _runLoopSystem.CreateSaveState() : new RunLoopSave(),
+                () => _influenceMergeSystem != null ? _influenceMergeSystem.CreateSaveState() : -1f);
 
             _tableSystem.CardSpawned += HandleCardSpawned;
             _tableSystem.CardUpdated += HandleCardUpdated;
@@ -1669,6 +1670,7 @@ namespace CultistTech.Runtime.UI
                 _worldLoopSystem?.ApplySaveState(payload?.worldState);
                 _worldCycleCount = Mathf.Max(0, payload?.worldState != null ? payload.worldState.cycleCount : _worldCycleCount);
                 _deckManager?.ImportState(payload?.decks);
+                _influenceMergeSystem?.ApplySaveState(payload != null ? payload.influenceMergeScanCountdownSec : -1f);
                 _runLoopSystem?.ApplySaveData(payload, _worldCycleCount);
                 RefreshEndingOverlay();
                 _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
@@ -2714,6 +2716,7 @@ namespace CultistTech.Runtime.UI
             _worldLoopSystem?.ApplySaveState(new WorldState());
             _worldCycleCount = Mathf.Max(0, _worldLoopSystem != null ? _worldLoopSystem.CreateSaveState().cycleCount : 0);
             _deckManager?.ImportState(BuildDefaultDeckStates());
+            _influenceMergeSystem?.ApplySaveState(-1f);
 
             _runLoopSystem.ResetToSelectingLegacy(_worldCycleCount, restartLegacyId);
             _runLoopSystem.StartRun(restartLegacyId, _worldCycleCount, SpawnLegacyStarterCard);

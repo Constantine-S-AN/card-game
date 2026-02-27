@@ -35,6 +35,7 @@ namespace CultistTech.Runtime.Systems
         private readonly Func<Dictionary<string, int>> _induceGlobalCountsProvider;
         private readonly Func<Dictionary<string, float>> _induceCooldownUntilProvider;
         private readonly Func<RunLoopSave> _runLoopStateProvider;
+        private readonly Func<float> _influenceMergeScanCountdownProvider;
         private readonly EventBus _eventBus;
 
         public SaveSystem(
@@ -54,7 +55,8 @@ namespace CultistTech.Runtime.Systems
             Func<List<string>> executedEventKeysProvider = null,
             Func<Dictionary<string, int>> induceGlobalCountsProvider = null,
             Func<Dictionary<string, float>> induceCooldownUntilProvider = null,
-            Func<RunLoopSave> runLoopStateProvider = null)
+            Func<RunLoopSave> runLoopStateProvider = null,
+            Func<float> influenceMergeScanCountdownProvider = null)
         {
             _cardsProvider = cardsProvider;
             _situationsProvider = situationsProvider;
@@ -72,6 +74,7 @@ namespace CultistTech.Runtime.Systems
             _induceGlobalCountsProvider = induceGlobalCountsProvider;
             _induceCooldownUntilProvider = induceCooldownUntilProvider;
             _runLoopStateProvider = runLoopStateProvider;
+            _influenceMergeScanCountdownProvider = influenceMergeScanCountdownProvider;
             _eventBus = eventBus;
         }
 
@@ -105,6 +108,7 @@ namespace CultistTech.Runtime.Systems
                 executedEventKeys = CloneEventKeys(_executedEventKeysProvider?.Invoke()),
                 induceGlobalCountsByKey = CloneInduceGlobalCounts(_induceGlobalCountsProvider?.Invoke()),
                 induceCooldownUntilByKey = CloneInduceCooldowns(_induceCooldownUntilProvider?.Invoke()),
+                influenceMergeScanCountdownSec = NormalizeInfluenceMergeScanCountdown(_influenceMergeScanCountdownProvider?.Invoke() ?? -1f),
                 runState = runLoopState.runState,
                 currentLegacyId = runLoopState.currentLegacyId,
                 currentEndingId = runLoopState.currentEndingId,
@@ -150,6 +154,7 @@ namespace CultistTech.Runtime.Systems
             saveData.executedEventKeys = CloneEventKeys(saveData.executedEventKeys);
             saveData.induceGlobalCountsByKey = CloneInduceGlobalCounts(saveData.induceGlobalCountsByKey);
             saveData.induceCooldownUntilByKey = CloneInduceCooldowns(saveData.induceCooldownUntilByKey);
+            saveData.influenceMergeScanCountdownSec = NormalizeInfluenceMergeScanCountdown(saveData.influenceMergeScanCountdownSec);
             saveData.worldElapsedSec = Mathf.Max(0f, saveData.worldElapsedSec);
             var normalizedRunLoop = CloneRunLoopSave(new RunLoopSave
             {
@@ -357,6 +362,7 @@ namespace CultistTech.Runtime.Systems
                     .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value > 0f)
                     .OrderBy(item => item.Key, StringComparer.Ordinal)
                     .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal),
+                influenceMergeScanCountdownSec = NormalizeInfluenceMergeScanCountdown(saveData.influenceMergeScanCountdownSec),
                 runState = string.IsNullOrWhiteSpace(saveData.runState)
                     ? RunState.SelectingLegacy.ToString()
                     : saveData.runState,
@@ -563,6 +569,16 @@ namespace CultistTech.Runtime.Systems
             }
 
             return cloned;
+        }
+
+        private static float NormalizeInfluenceMergeScanCountdown(float value)
+        {
+            if (value < 0f)
+            {
+                return -1f;
+            }
+
+            return Mathf.Max(0f, value);
         }
     }
 }

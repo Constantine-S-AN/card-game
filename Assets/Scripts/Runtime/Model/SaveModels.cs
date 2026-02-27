@@ -83,6 +83,7 @@ namespace CultistTech.Runtime.Model
         public List<string> executedEventKeys = new();
         public Dictionary<string, int> induceGlobalCountsByKey = new();
         public Dictionary<string, float> induceCooldownUntilByKey = new();
+        public float influenceMergeScanCountdownSec = -1f;
         public string runState = RunState.SelectingLegacy.ToString();
         public string currentLegacyId = string.Empty;
         public string currentEndingId = string.Empty;
