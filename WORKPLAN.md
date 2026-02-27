@@ -15,19 +15,19 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/t23-season-copy-tests`
+- 当前分支: `codex/t24-reset-idempotency`
 - 最近提交: `5ae929a`
-- 最近一次绿色检查: `2026-02-28 01:52:54 CST`
+- 最近一次绿色检查: `2026-02-27 12:04:09 CST`
 - 当前 NEXT（唯一）：**T22**
-- 看板统计：DONE `22` / TODO `2`
-- 面板更新时间: `2026-02-28 01:52:54 CST`
+- 看板统计：DONE `23` / TODO `1`
+- 面板更新时间: `2026-02-27 12:04:09 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 113/113 passed (editmode_results_t23.xml) |
-| PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
+| EditMode tests | ✅ | 118/118 passed (editmode_results_t24.xml) |
+| PlayMode tests | ✅ | 7/7 passed (playmode_results_t24.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
 
@@ -97,7 +97,7 @@
 | T21 | DONE | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | `StationView.BuildLegacyPreviewText` 显示 `Success: XX%`（调用 `BuildChallengeSuccessPreviewText`） |
 | T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
 | T23 | DONE | P3 | M2 | Season Copy 完整测试覆盖 | Codex | `SeasonCopyEditModeTests`：copy 可消耗、original 不可消耗、save/load + determinism |
-| T24 | TODO | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | VISION §A §O：Reset → 初始状态 |
+| T24 | DONE | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | `TableRoot.ResetToInitialState()` + HUD `ResetButton`，跨系统状态清理与幂等测试 |
 
 ---
 
@@ -270,3 +270,17 @@ cd ~/Desktop/project/card
   - `SeasonCopy_SaveLoad_PreservesOriginalAndCopySemantics`
   - `SeasonCopy_Determinism_SameSetupSameOutcome`
 - 语义锚点：`time_passes` 原件保持 `Locked`，`time_passes_copy` 作为可消费季节输入；验证 Save/Load 与确定性一致。
+
+# ✅ T24：Bootstrap Demo 一键 Reset 幂等
+**Status**: DONE（P4）  
+**Priority**: P4  
+**Milestone**: M2  
+**Owner**: Codex
+
+## Reset Entry Point
+- 方法：`Assets/Scripts/Runtime/UI/TableRoot.cs` → `ResetToInitialState()`
+- UI 按钮：同文件 `EnsureTimeControlButtons()` 创建并绑定 `ResetButton`（HUD ButtonsRow）
+- 核心重置：`Assets/Scripts/Runtime/Systems/DemoResetSystem.cs` → `ResetToInitialState(...)`
+  - 清空 table / pending queue（pending+executed）/ induce throttle / deck runtime / influence merge scan countdown
+  - `RunLoopSystem` 重置到 SelectingLegacy 并重新 StartRun（default legacy start）
+  - RNG 采用 legacyId 派生 deterministic seed，重复 Reset 结果一致

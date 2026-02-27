@@ -26,6 +26,7 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private Button saveButton;
         [SerializeField] private Button loadButton;
         [SerializeField] private Button reloadContentButton;
+        [SerializeField] private Button resetButton;
         [SerializeField] private Button pauseButton;
         [SerializeField] private Button speedButton;
 
@@ -1309,6 +1310,12 @@ namespace CultistTech.Runtime.UI
                 speedButton.onClick.AddListener(CycleSimulationSpeed);
             }
 
+            if (resetButton != null)
+            {
+                resetButton.onClick.RemoveListener(ResetToInitialState);
+                resetButton.onClick.AddListener(ResetToInitialState);
+            }
+
             EnsureTimeTextReference();
             HideTooltip();
             _isInitialized = true;
@@ -2519,11 +2526,20 @@ namespace CultistTech.Runtime.UI
             {
                 speedButton.transform.SetParent(buttonsRow, false);
             }
+
+            if (resetButton == null)
+            {
+                resetButton = CreateTimeControlButton(buttonsRow, "ResetButton", "Reset");
+            }
+            else
+            {
+                resetButton.transform.SetParent(buttonsRow, false);
+            }
         }
 
         private RectTransform ResolveButtonsRowRect()
         {
-            var knownButtons = new[] { spawnStarterButton, saveButton, loadButton, reloadContentButton };
+            var knownButtons = new[] { spawnStarterButton, saveButton, loadButton, reloadContentButton, resetButton };
             foreach (var button in knownButtons)
             {
                 if (button != null && button.transform.parent is RectTransform parentRect)
@@ -2693,73 +2709,63 @@ namespace CultistTech.Runtime.UI
             }
         }
 
-        private void HandleEndingRestartRequested()
+        public void ResetToInitialState()
         {
-            if (_runLoopSystem == null)
+            if (!_isInitialized
+                || _tableSystem == null
+                || _runLoopSystem == null
+                || _worldLoopSystem == null
+                || _deckManager == null)
             {
                 return;
             }
 
-            var restartLegacyId = _runLoopSystem.CurrentLegacyId;
+            var preferredLegacyId = _runLoopSystem.CurrentLegacyId;
             _pendingMagnetSpawns.Clear();
             foreach (var station in stations)
             {
                 station?.ResetForLoad();
             }
 
-            _tableSystem?.ClearAll();
-            _progressionSystem?.ApplySavePayload(new ProgressionSave());
-            _pendingEventQueue.ImportState(Array.Empty<PendingEvent>(), Array.Empty<string>());
-            _induceThrottleState.Clear();
+            var resetResult = DemoResetSystem.ResetToInitialState(
+                _content,
+                _tableSystem,
+                _progressionSystem,
+                _pendingEventQueue,
+                _induceThrottleState,
+                _deckManager,
+                _worldLoopSystem,
+                _runLoopSystem,
+                _influenceMergeSystem,
+                _seededRng,
+                preferredLegacyId,
+                SpawnLegacyStarterCard,
+                startRunImmediately: true);
+
             _simulationTick = 0;
             _worldElapsedSec = 0f;
-            _worldLoopSystem?.ApplySaveState(new WorldState());
-            _worldCycleCount = Mathf.Max(0, _worldLoopSystem != null ? _worldLoopSystem.CreateSaveState().cycleCount : 0);
-            _deckManager?.ImportState(BuildDefaultDeckStates());
-            _influenceMergeSystem?.ApplySaveState(-1f);
-
-            _runLoopSystem.ResetToSelectingLegacy(_worldCycleCount, restartLegacyId);
-            _runLoopSystem.StartRun(restartLegacyId, _worldCycleCount, SpawnLegacyStarterCard);
+            _worldCycleCount = Mathf.Max(0, resetResult.worldCycleCount);
+            _timeControl?.ImportState(new TimeControlSave
+            {
+                paused = false,
+                speedIndex = 0
+            });
+            RefreshTimeControlButtonLabels();
+            endingOverlayPanel?.ResetDisplayState();
             RefreshEndingOverlay();
             _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
             UpdateTimeMarkerText();
-            SetStatus("Run restarted.");
+            SetStatus("Run reset.");
+        }
+
+        private void HandleEndingRestartRequested()
+        {
+            ResetToInitialState();
         }
 
         private void HandleEndingBackRequested()
         {
             SetStatus("Ending summary hidden.");
-        }
-
-        private List<DeckSave> BuildDefaultDeckStates()
-        {
-            if (_content == null)
-            {
-                return new List<DeckSave>();
-            }
-
-            var defaults = new List<DeckSave>();
-            foreach (var deck in _content.GetDecks().OrderBy(item => item.id, StringComparer.Ordinal))
-            {
-                if (deck == null || string.IsNullOrWhiteSpace(deck.id))
-                {
-                    continue;
-                }
-
-                defaults.Add(new DeckSave
-                {
-                    version = 1,
-                    deckId = deck.id,
-                    countdownSec = Mathf.Max(0.1f, deck.drawEverySec),
-                    drawnCount = 0,
-                    remainingPool = (deck.entries ?? new List<DeckEntry>())
-                        .Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.cardId))
-                        .Select(entry => entry.cardId)
-                        .ToList()
-                });
-            }
-
-            return defaults;
         }
 
         private void RefreshEndingOverlay()
