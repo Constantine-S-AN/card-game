@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/m5-t19-induce-throttle`
-- 最近提交: `ac794c1`
-- 最近一次绿色检查: `2026-02-27 10:54:39 CST`
-- 当前 NEXT（唯一）：**T20**
-- 看板统计：DONE `19` / TODO `5`
-- 面板更新时间: `2026-02-27 10:54:39 CST`
+- 当前分支: `codex/m5-t20-influence-merge-save-state`
+- 最近提交: `5ae929a`
+- 最近一次绿色检查: `2026-02-27 11:29:57 CST`
+- 当前 NEXT（唯一）：**T21**
+- 看板统计：DONE `20` / TODO `4`
+- 面板更新时间: `2026-02-27 11:29:57 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 102/102 passed (editmode_results_t19.xml) |
+| EditMode tests | ✅ | 105/105 passed (editmode_results_t20.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -51,8 +51,8 @@
    - induces → next-tick RunRecipe 已迁移
 
 ### ❗ 当前核心缺口（阻断“发布质量”）
-1) **InfluenceMerge scanCountdownSec 序列化缺失（P3）**
-   - 读档后仍可能出现“首帧立即扫描”与节奏突变
+1) **Challenge UI 成功率展示缺失（P3）**
+   - 当前仅有数据与逻辑，Preview 面板仍未可视化成功率
 
 > 其余重要但不阻塞的：
 > core/mod/patch layer 缺失（P3）；Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
@@ -93,7 +93,7 @@
 | T17 | DONE | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Main scene bootstrap + run/save-load/eventqueue/ending/restart |
 | T18 | DONE | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.Update 前置 gating：loss/trouble/raid + Ending/调查态 |
 | T19 | DONE | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | enqueue 前节流检查 + SaveData 持久化 throttle 状态 |
-| T20 | TODO | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | 读档后不瞬间合成 |
+| T20 | DONE | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | SaveData 持久化 countdown + InfluenceMergeSystem ApplySaveState |
 | T21 | TODO | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | StationView/PreviewPanel 展示 challengeSuccessRate |
 | T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
 | T23 | TODO | P3 | M2 | Season Copy 完整测试覆盖 | Codex | VISION §I：copy 可消耗/本体不可消耗 |
@@ -231,3 +231,15 @@ cd ~/Desktop/project/card
 - global key：`recipeInduce:<sourceRecipeId>:<targetRecipeId>:index:<induceIndex>`
 - cooldown key：`source:<sourceScope>:recipeInduce:<sourceRecipeId>:<targetRecipeId>:index:<induceIndex>`
 - `sourceScope`：优先 `sourceInstanceId`；缺失时回退 `situation:<situationId>`。
+
+# ✅ T20：InfluenceMerge 扫描计时持久化
+**Status**: DONE（P3）  
+**Priority**: P3  
+**Milestone**: M3  
+**Owner**: Codex
+
+## Save/Load Note
+- 持久化字段：`SaveData.influenceMergeScanCountdownSec`（默认 `-1` 作为旧存档兼容哨兵）。
+- 保存来源：`InfluenceMergeSystem.CreateSaveState()`（返回当前 `_scanCountdownSec`）。
+- 恢复路径：`TableRoot.ApplyLoadedPayload(...)` 调用 `InfluenceMergeSystem.ApplySaveState(...)`。
+- 兼容策略：当字段缺失（旧存档 -> `-1`）时，`ApplySaveState` 将 countdown 设为 `scanInterval`，避免读档后立刻扫描。
