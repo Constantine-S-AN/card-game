@@ -15,19 +15,19 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/m5-t16-runloop-endings`
-- 最近提交: `8304fa1`
-- 最近一次绿色检查: `2026-02-27 00:50:59 CST`
-- 当前 NEXT（唯一）：**T17**
-- 看板统计：DONE `16` / TODO `8`
-- 面板更新时间: `2026-02-27 00:51:21 CST`
+- 当前分支: `codex/m5-t17-playmode-integration`
+- 最近提交: `PENDING`
+- 最近一次绿色检查: `2026-02-27 01:22:18 CST`
+- 当前 NEXT（唯一）：**T18**
+- 看板统计：DONE `17` / TODO `7`
+- 面板更新时间: `2026-02-27 01:22:18 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
 | EditMode tests | ✅ | 89/89 passed (editmode_results_t16.xml) |
-| PlayMode tests | ⬜ | missing |
+| PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
 
@@ -51,8 +51,8 @@
    - induces → next-tick RunRecipe 已迁移
 
 ### ❗ 当前核心缺口（阻断“发布质量”）
-1) **PlayMode 集成测试缺失（P2）**
-   - 目前主要依赖 EditMode；仍需场景级流程回归（启动/结算/重开）
+1) **Deck Gating by loss/threat 缺失（P2）**
+   - `loss/threat` 对抽牌系统的冻结未完全数据化，仍需补强
 
 > 其余重要但不阻塞的：
 > PlayMode 集成测试缺失（P2）；deck gating by loss/threat 缺失（P2）；induces throttle 缺失（P2）；
@@ -92,7 +92,7 @@
 | T14 | DONE | P0 | M4 | Challenges（检定/成功率系统） | Codex | ChallengeDefinition + roll + Preview successRate + 6 tests |
 | T15 | DONE | P1 | M4 | EventQueue 可序列化延迟事件队列 + 去重 key | Codex | pendingEvents + executed keys + induces->next-tick RunRecipe |
 | T16 | DONE | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | RunLoopSystem + legacies/endings + Ending overlay + 9 tests |
-| T17 | TODO | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Bootstrap scene → play → save/load → verify |
+| T17 | DONE | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Main scene bootstrap + run/save-load/eventqueue/ending/restart |
 | T18 | TODO | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.ShouldInject 检测 loss/threat |
 | T19 | TODO | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | 防连锁爆炸；需持久化计数 |
 | T20 | TODO | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | 读档后不瞬间合成 |
@@ -193,3 +193,16 @@ cd ~/Desktop/project/card
 - `dreadCount` / `fascinationCount` 不按 frame 增长，而按 `WorldLoopState.cycleCount` 增量推进。  
 - 每当 cycle +1：按 `instanceId` 升序确定性选择并 `ConsumeOne` 对应 tag（`dread`/`fascination`）各 1 张，随后做阈值判定。  
 - `lastProcessedCycleCount` 持久化到存档，读档后不会重复消费同一 cycle。
+
+# ✅ T17：PlayMode 集成测试（场景级闭环）
+**Status**: DONE（P2）  
+**Priority**: P2  
+**Milestone**: M1–M4  
+**Owner**: Codex
+
+## Covered Flows
+- `Assets/Scenes/Main.unity` 启动加载 -> `TableRoot` 初始化 -> `RunLoopSystem` 状态可观测
+- Legacy starter set 只初始化一次，`Save -> Load` 后不重复刷入
+- PendingEventQueue 在 `Save during pending -> Load -> Drain` 后只执行一次（dedupe key 保持）
+- `loss` 触发 Arrested 结局的 grace 判定在 PlayMode 下生效
+- 结局后 Restart 路径可恢复非 Ending 状态并继续 run

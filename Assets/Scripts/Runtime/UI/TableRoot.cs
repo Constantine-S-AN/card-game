@@ -1029,6 +1029,7 @@ namespace CultistTech.Runtime.UI
                 return;
             }
 
+#if ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.Space))
             {
                 TogglePauseMode();
@@ -1038,6 +1039,7 @@ namespace CultistTech.Runtime.UI
             {
                 CycleSimulationSpeed();
             }
+#endif
         }
 
         public void SaveGame()
