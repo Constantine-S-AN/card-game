@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/t21-challenge-ui-success-rate`
+- 当前分支: `codex/t23-season-copy-tests`
 - 最近提交: `5ae929a`
-- 最近一次绿色检查: `2026-02-28 01:38:14 CST`
+- 最近一次绿色检查: `2026-02-28 01:52:54 CST`
 - 当前 NEXT（唯一）：**T22**
-- 看板统计：DONE `21` / TODO `3`
-- 面板更新时间: `2026-02-28 01:38:14 CST`
+- 看板统计：DONE `22` / TODO `2`
+- 面板更新时间: `2026-02-28 01:52:54 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 107/107 passed (editmode_results_t21.xml) |
+| EditMode tests | ✅ | 113/113 passed (editmode_results_t23.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -96,7 +96,7 @@
 | T20 | DONE | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | SaveData 持久化 countdown + InfluenceMergeSystem ApplySaveState |
 | T21 | DONE | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | `StationView.BuildLegacyPreviewText` 显示 `Success: XX%`（调用 `BuildChallengeSuccessPreviewText`） |
 | T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
-| T23 | TODO | P3 | M2 | Season Copy 完整测试覆盖 | Codex | VISION §I：copy 可消耗/本体不可消耗 |
+| T23 | DONE | P3 | M2 | Season Copy 完整测试覆盖 | Codex | `SeasonCopyEditModeTests`：copy 可消耗、original 不可消耗、save/load + determinism |
 | T24 | TODO | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | VISION §A §O：Reset → 初始状态 |
 
 ---
@@ -254,3 +254,19 @@ cd ~/Desktop/project/card
 - 显示位置：`Assets/Scripts/Runtime/UI/StationView.cs` 的 `BuildLegacyPreviewText(...)`（同一 preview 文本块内新增一行）。
 - 格式：`Success: XX%`，百分比来自 `RecipePreviewResult.challengeSuccessRate`，按 `Mathf.RoundToInt(rate * 100f)` 四舍五入。
 - 规则：仅当匹配 recipe 含 `challenges` 时显示；无 challenge 时不显示该行。
+
+# ✅ T23：Season Copy 完整测试覆盖
+**Status**: DONE（P3）  
+**Priority**: P3  
+**Milestone**: M2  
+**Owner**: Codex
+
+## Test Note
+- 新增 `Assets/Tests/EditMode/SeasonCopyEditModeTests.cs`，覆盖 6 条回归：
+  - `SeasonCopy_CopyIsGeneratedOrIdentifiable`
+  - `SeasonCopy_CopyCanBeConsumedByRecipe`
+  - `SeasonCopy_OriginalCannotBeConsumed`
+  - `SeasonCopy_OriginalRemainsAfterRecipeUsingCopy`
+  - `SeasonCopy_SaveLoad_PreservesOriginalAndCopySemantics`
+  - `SeasonCopy_Determinism_SameSetupSameOutcome`
+- 语义锚点：`time_passes` 原件保持 `Locked`，`time_passes_copy` 作为可消费季节输入；验证 Save/Load 与确定性一致。
