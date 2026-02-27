@@ -68,6 +68,9 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private TimePassesView timePassesView;
         [SerializeField] private InvestigationView investigationView;
 
+        [Header("Run Loop")]
+        [SerializeField] private EndingOverlayPanel endingOverlayPanel;
+
         private readonly Dictionary<string, CardView> _cardViews = new(StringComparer.Ordinal);
         private readonly MagnetPipeline _magnetPipeline = new();
         private readonly Dictionary<string, PendingMagnetSpawn> _pendingMagnetSpawns = new(StringComparer.Ordinal);
@@ -85,6 +88,7 @@ namespace CultistTech.Runtime.UI
         private SituationRunner _situationRunner;
         private WorldLoopSystem _worldLoopSystem;
         private WorldThreatSpawner _worldThreatSpawner;
+        private RunLoopSystem _runLoopSystem;
         private SeededRng _seededRng;
         private EventBus _eventBus;
         private GameLog _gameLog;
@@ -97,6 +101,7 @@ namespace CultistTech.Runtime.UI
         private bool _isLossFrozen;
         private float _worldElapsedSec;
         private int _simulationTick;
+        private int _worldCycleCount;
         private CardView _selectedCard;
         private MagnetDecision _lastMagnetDecision;
         private TableTickStepAdapter _tickStepAdapter;
@@ -187,7 +192,7 @@ namespace CultistTech.Runtime.UI
         public MagnetDecision LastMagnetDecision => _lastMagnetDecision;
         public IReadOnlyList<StationView> Stations => stations;
         public CardView SelectedCard => _selectedCard;
-        public bool IsLossFrozen => _isLossFrozen;
+        public bool IsLossFrozen => _isLossFrozen || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
         public int CurrentSimulationTick => Mathf.Max(0, _simulationTick);
 
         private void Start()
@@ -243,7 +248,7 @@ namespace CultistTech.Runtime.UI
 
         private void TickSituationsStep(float simDt)
         {
-            _isLossFrozen = HasTableTag("loss");
+            _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
             if (_isLossFrozen || simDt <= 0f)
             {
                 return;
@@ -262,7 +267,7 @@ namespace CultistTech.Runtime.UI
                 return;
             }
 
-            _isLossFrozen = HasTableTag("loss");
+            _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
             if (_isLossFrozen)
             {
                 return;
@@ -319,7 +324,7 @@ namespace CultistTech.Runtime.UI
 
         private void TickDecksStep(float simDt)
         {
-            _isLossFrozen = HasTableTag("loss");
+            _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
             if (_isLossFrozen || simDt <= 0f || _deckManager == null)
             {
                 return;
@@ -337,6 +342,12 @@ namespace CultistTech.Runtime.UI
 
             // PendingEventQueue drains here for deterministic, save/load-stable cross-tick effects.
             _pendingEventQueue?.Drain(CurrentSimulationTick, ExecutePendingEvent);
+
+            // RunLoopSystem ending checks happen here for deterministic, save/load-stable run closure.
+            _runLoopSystem?.Tick(simDt, _worldCycleCount);
+            RefreshEndingOverlay();
+            _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
+
             if (_progressionSystem == null)
             {
                 return;
@@ -1115,6 +1126,8 @@ namespace CultistTech.Runtime.UI
                 _eventBus,
                 _seededRng);
             _worldLoopSystem.StateChanged += HandleWorldLoopStateChanged;
+            _runLoopSystem = new RunLoopSystem(_content, _tableSystem);
+            _runLoopSystem.EndingTriggered += HandleRunLoopEndingTriggered;
             _saveSystem = new SaveSystem(
                 () => _tableSystem.AllCards,
                 CaptureRunningSituations,
@@ -1129,7 +1142,8 @@ namespace CultistTech.Runtime.UI
                 () => _timeControl.ExportState(),
                 () => CurrentSimulationTick,
                 () => _pendingEventQueue.ExportPendingEvents(),
-                () => _pendingEventQueue.ExportExecutedKeys());
+                () => _pendingEventQueue.ExportExecutedKeys(),
+                () => _runLoopSystem != null ? _runLoopSystem.CreateSaveState() : new RunLoopSave());
 
             _tableSystem.CardSpawned += HandleCardSpawned;
             _tableSystem.CardUpdated += HandleCardUpdated;
@@ -1197,6 +1211,19 @@ namespace CultistTech.Runtime.UI
 
             debugOverlayPanel?.Initialize(this);
 
+            if (endingOverlayPanel == null)
+            {
+                endingOverlayPanel = FindFirstObjectByType<EndingOverlayPanel>(FindObjectsInactive.Include);
+            }
+
+            if (endingOverlayPanel == null)
+            {
+                endingOverlayPanel = EnsureEndingOverlayPanel();
+            }
+
+            endingOverlayPanel?.Initialize(HandleEndingRestartRequested);
+            RefreshEndingOverlay();
+
             if (worldPanelView == null)
             {
                 worldPanelView = FindFirstObjectByType<WorldPanelView>(FindObjectsInactive.Include);
@@ -1216,6 +1243,13 @@ namespace CultistTech.Runtime.UI
             investigationView?.Initialize(this, _content, FindStationByVerbId("investigation"));
             worldPanelView?.SetVisible(_content.GetWorld().showWorldPanel);
             _worldLoopSystem?.Update(0f);
+            if (_runLoopSystem != null && _runLoopSystem.State == RunState.SelectingLegacy)
+            {
+                _runLoopSystem.StartRun(
+                    _runLoopSystem.CurrentLegacyId,
+                    _worldCycleCount,
+                    SpawnLegacyStarterCard);
+            }
 
             if (spawnStarterButton != null)
             {
@@ -1595,7 +1629,11 @@ namespace CultistTech.Runtime.UI
                 _simulationTick = Mathf.Max(0, payload != null ? payload.eventQueueTick : 0);
                 _pendingEventQueue.ImportState(payload?.pendingEvents, payload?.executedEventKeys);
                 _worldLoopSystem?.ApplySaveState(payload?.worldState);
+                _worldCycleCount = Mathf.Max(0, payload?.worldState != null ? payload.worldState.cycleCount : _worldCycleCount);
                 _deckManager?.ImportState(payload?.decks);
+                _runLoopSystem?.ApplySaveData(payload, _worldCycleCount);
+                RefreshEndingOverlay();
+                _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
                 UpdateTimeMarkerText();
             }
             finally
@@ -2589,11 +2627,116 @@ namespace CultistTech.Runtime.UI
             timeText.text = $"Day {dayIndex} | {secondsIntoDay:00.0}/{daySec:0.#}s";
         }
 
+        private void HandleRunLoopEndingTriggered(EndingDefinition ending)
+        {
+            RefreshEndingOverlay();
+            if (ending == null)
+            {
+                SetStatus("Run ended.");
+                return;
+            }
+
+            var title = string.IsNullOrWhiteSpace(ending.title) ? ending.id : ending.title;
+            SetStatus($"Ending reached: {title}");
+        }
+
+        private void SpawnLegacyStarterCard(string definitionId, int count)
+        {
+            var normalizedCount = Mathf.Max(1, count);
+            for (var index = 0; index < normalizedCount; index += 1)
+            {
+                SpawnCard(
+                    definitionId,
+                    GetStarterSpawnPosition(definitionId),
+                    sourceType: "legacy",
+                    sourceId: _runLoopSystem != null ? _runLoopSystem.CurrentLegacyId : "legacy");
+            }
+        }
+
+        private void HandleEndingRestartRequested()
+        {
+            if (_runLoopSystem == null)
+            {
+                return;
+            }
+
+            var restartLegacyId = _runLoopSystem.CurrentLegacyId;
+            _pendingMagnetSpawns.Clear();
+            foreach (var station in stations)
+            {
+                station?.ResetForLoad();
+            }
+
+            _tableSystem?.ClearAll();
+            _progressionSystem?.ApplySavePayload(new ProgressionSave());
+            _pendingEventQueue.ImportState(Array.Empty<PendingEvent>(), Array.Empty<string>());
+            _simulationTick = 0;
+            _worldElapsedSec = 0f;
+            _worldLoopSystem?.ApplySaveState(new WorldState());
+            _worldCycleCount = Mathf.Max(0, _worldLoopSystem != null ? _worldLoopSystem.CreateSaveState().cycleCount : 0);
+            _deckManager?.ImportState(BuildDefaultDeckStates());
+
+            _runLoopSystem.ResetToSelectingLegacy(_worldCycleCount, restartLegacyId);
+            _runLoopSystem.StartRun(restartLegacyId, _worldCycleCount, SpawnLegacyStarterCard);
+            RefreshEndingOverlay();
+            _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
+            UpdateTimeMarkerText();
+            SetStatus("Run restarted.");
+        }
+
+        private List<DeckSave> BuildDefaultDeckStates()
+        {
+            if (_content == null)
+            {
+                return new List<DeckSave>();
+            }
+
+            var defaults = new List<DeckSave>();
+            foreach (var deck in _content.GetDecks().OrderBy(item => item.id, StringComparer.Ordinal))
+            {
+                if (deck == null || string.IsNullOrWhiteSpace(deck.id))
+                {
+                    continue;
+                }
+
+                defaults.Add(new DeckSave
+                {
+                    version = 1,
+                    deckId = deck.id,
+                    countdownSec = Mathf.Max(0.1f, deck.drawEverySec),
+                    drawnCount = 0,
+                    remainingPool = (deck.entries ?? new List<DeckEntry>())
+                        .Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.cardId))
+                        .Select(entry => entry.cardId)
+                        .ToList()
+                });
+            }
+
+            return defaults;
+        }
+
+        private void RefreshEndingOverlay()
+        {
+            if (endingOverlayPanel == null)
+            {
+                return;
+            }
+
+            if (_runLoopSystem != null && _runLoopSystem.IsEndingActive)
+            {
+                endingOverlayPanel.Present(_runLoopSystem.GetCurrentEnding());
+                return;
+            }
+
+            endingOverlayPanel.SetVisible(false);
+        }
+
         private void HandleWorldLoopStateChanged(
             SeasonDefinition season,
             WorldState state,
             IReadOnlyDictionary<string, float> multipliers)
         {
+            _worldCycleCount = Mathf.Max(0, state != null ? state.cycleCount : _worldCycleCount);
             if (worldPanelView == null)
             {
                 timePassesView?.ApplyState(season, state);
@@ -2619,6 +2762,11 @@ namespace CultistTech.Runtime.UI
             if (_worldLoopSystem != null)
             {
                 _worldLoopSystem.StateChanged -= HandleWorldLoopStateChanged;
+            }
+
+            if (_runLoopSystem != null)
+            {
+                _runLoopSystem.EndingTriggered -= HandleRunLoopEndingTriggered;
             }
         }
 
@@ -2689,6 +2837,115 @@ namespace CultistTech.Runtime.UI
             }
 
             return spawnedCount;
+        }
+
+        private EndingOverlayPanel EnsureEndingOverlayPanel()
+        {
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return null;
+            }
+
+            var overlayObject = new GameObject("EndingOverlayPanel", typeof(RectTransform), typeof(Image), typeof(EndingOverlayPanel));
+            var overlayRect = overlayObject.GetComponent<RectTransform>();
+            overlayRect.SetParent(root, false);
+            overlayRect.anchorMin = Vector2.zero;
+            overlayRect.anchorMax = Vector2.one;
+            overlayRect.offsetMin = Vector2.zero;
+            overlayRect.offsetMax = Vector2.zero;
+
+            var overlayImage = overlayObject.GetComponent<Image>();
+            overlayImage.color = new Color(0f, 0f, 0f, 0.68f);
+            overlayImage.raycastTarget = true;
+
+            var cardObject = new GameObject("EndingCard", typeof(RectTransform), typeof(Image));
+            var cardRect = cardObject.GetComponent<RectTransform>();
+            cardRect.SetParent(overlayRect, false);
+            cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRect.pivot = new Vector2(0.5f, 0.5f);
+            cardRect.sizeDelta = new Vector2(520f, 300f);
+
+            var cardImage = cardObject.GetComponent<Image>();
+            cardImage.color = new Color(0.09f, 0.1f, 0.14f, 0.96f);
+
+            var titleObject = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var titleRect = titleObject.GetComponent<RectTransform>();
+            titleRect.SetParent(cardRect, false);
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.offsetMin = new Vector2(20f, -78f);
+            titleRect.offsetMax = new Vector2(-20f, -20f);
+
+            var titleText = titleObject.GetComponent<TextMeshProUGUI>();
+            titleText.alignment = TextAlignmentOptions.TopLeft;
+            titleText.enableAutoSizing = true;
+            titleText.fontSizeMin = 16f;
+            titleText.fontSizeMax = 34f;
+            titleText.textWrappingMode = TextWrappingModes.NoWrap;
+            titleText.overflowMode = TextOverflowModes.Overflow;
+            titleText.margin = new Vector4(6f, 6f, 6f, 6f);
+            titleText.color = new Color(0.94f, 0.92f, 0.84f, 1f);
+            titleText.text = "Ending";
+
+            var summaryObject = new GameObject("Summary", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var summaryRect = summaryObject.GetComponent<RectTransform>();
+            summaryRect.SetParent(cardRect, false);
+            summaryRect.anchorMin = new Vector2(0f, 0f);
+            summaryRect.anchorMax = new Vector2(1f, 1f);
+            summaryRect.pivot = new Vector2(0.5f, 0.5f);
+            summaryRect.offsetMin = new Vector2(20f, 82f);
+            summaryRect.offsetMax = new Vector2(-20f, -88f);
+
+            var summaryText = summaryObject.GetComponent<TextMeshProUGUI>();
+            summaryText.alignment = TextAlignmentOptions.TopLeft;
+            summaryText.textWrappingMode = TextWrappingModes.Normal;
+            summaryText.enableAutoSizing = true;
+            summaryText.fontSizeMin = 12f;
+            summaryText.fontSizeMax = 24f;
+            summaryText.overflowMode = TextOverflowModes.Overflow;
+            summaryText.margin = new Vector4(6f, 6f, 6f, 6f);
+            summaryText.color = new Color(0.9f, 0.91f, 0.94f, 1f);
+            summaryText.text = string.Empty;
+
+            var restartButtonObject = new GameObject("RestartButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            var restartButtonRect = restartButtonObject.GetComponent<RectTransform>();
+            restartButtonRect.SetParent(cardRect, false);
+            restartButtonRect.anchorMin = new Vector2(0.5f, 0f);
+            restartButtonRect.anchorMax = new Vector2(0.5f, 0f);
+            restartButtonRect.pivot = new Vector2(0.5f, 0f);
+            restartButtonRect.anchoredPosition = new Vector2(0f, 18f);
+            restartButtonRect.sizeDelta = new Vector2(180f, 44f);
+
+            var restartButtonImage = restartButtonObject.GetComponent<Image>();
+            restartButtonImage.color = new Color(0.24f, 0.36f, 0.2f, 1f);
+            var restartButton = restartButtonObject.GetComponent<Button>();
+
+            var restartLabelObject = new GameObject("RestartLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var restartLabelRect = restartLabelObject.GetComponent<RectTransform>();
+            restartLabelRect.SetParent(restartButtonRect, false);
+            restartLabelRect.anchorMin = Vector2.zero;
+            restartLabelRect.anchorMax = Vector2.one;
+            restartLabelRect.offsetMin = Vector2.zero;
+            restartLabelRect.offsetMax = Vector2.zero;
+
+            var restartLabelText = restartLabelObject.GetComponent<TextMeshProUGUI>();
+            restartLabelText.alignment = TextAlignmentOptions.Center;
+            restartLabelText.enableAutoSizing = true;
+            restartLabelText.fontSizeMin = 12f;
+            restartLabelText.fontSizeMax = 24f;
+            restartLabelText.textWrappingMode = TextWrappingModes.NoWrap;
+            restartLabelText.overflowMode = TextOverflowModes.Overflow;
+            restartLabelText.margin = new Vector4(6f, 6f, 6f, 6f);
+            restartLabelText.color = Color.white;
+            restartLabelText.text = "Restart";
+
+            var panel = overlayObject.GetComponent<EndingOverlayPanel>();
+            panel.Configure(titleText, summaryText, restartButton);
+            panel.SetVisible(false);
+            return panel;
         }
 
         private DebugOverlayPanel EnsureDebugOverlayPanel()

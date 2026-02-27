@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "legacies": [
+    {
+      "id": "aspirant",
+      "title": "Aspirant",
+      "description": "You begin with modest tools and a fragile ambition.",
+      "startingElements": [
+        { "id": "note", "count": 1 },
+        { "id": "tool_pen", "count": 1 },
+        { "id": "coin", "count": 1 },
+        { "id": "mood_1", "count": 1 }
+      ]
+    }
+  ]
+}

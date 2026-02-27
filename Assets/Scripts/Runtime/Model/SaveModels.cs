@@ -81,6 +81,14 @@ namespace CultistTech.Runtime.Model
         public int eventQueueTick;
         public List<PendingEvent> pendingEvents = new();
         public List<string> executedEventKeys = new();
+        public string runState = RunState.SelectingLegacy.ToString();
+        public string currentLegacyId = string.Empty;
+        public string currentEndingId = string.Empty;
+        public float lossGraceElapsedSec;
+        public int dreadCount;
+        public int fascinationCount;
+        public bool legacyStartApplied;
+        public int runLoopLastProcessedCycleCount;
     }
 
     [Serializable]
@@ -95,6 +103,19 @@ namespace CultistTech.Runtime.Model
         public string verbId = string.Empty;
         public string situationId = string.Empty;
         public string stageKey = string.Empty;
+    }
+
+    [Serializable]
+    public sealed class RunLoopSave
+    {
+        public string runState = RunState.SelectingLegacy.ToString();
+        public string currentLegacyId = string.Empty;
+        public string currentEndingId = string.Empty;
+        public float lossGraceElapsedSec;
+        public int dreadCount;
+        public int fascinationCount;
+        public bool legacyStartApplied;
+        public int lastProcessedCycleCount;
     }
 
     [Serializable]

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "endings": [
+    {
+      "id": "arrested",
+      "title": "Arrested",
+      "outcome": "loss",
+      "summaryText": "The investigation closes in. Your work is confiscated and your run ends in chains.",
+      "triggerType": "tag_grace",
+      "triggerTag": "loss",
+      "graceSec": 15
+    },
+    {
+      "id": "despair",
+      "title": "Despair",
+      "outcome": "loss",
+      "summaryText": "Dread has hollowed out every remaining certainty.",
+      "triggerType": "counter_threshold",
+      "triggerCounter": "dreadCount",
+      "threshold": 3
+    },
+    {
+      "id": "fascinated",
+      "title": "Fascinated",
+      "outcome": "loss",
+      "summaryText": "Fascination eclipses discipline and the work collapses into obsession.",
+      "triggerType": "counter_threshold",
+      "triggerCounter": "fascinationCount",
+      "threshold": 3
+    },
+    {
+      "id": "ascension_minor",
+      "title": "Ascension",
+      "outcome": "win",
+      "summaryText": "A decisive sign appears. You step beyond the ordinary and claim a minor ascension.",
+      "triggerType": "tag_present",
+      "triggerTag": "victory"
+    }
+  ]
+}

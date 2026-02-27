@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `N/A` (unknown)
-- 最近提交: `N/A`
-- 最近一次绿色检查: `2026-02-27 00:16:01 CST`
-- 当前 NEXT（唯一）：**T16**
-- 看板统计：DONE `15` / TODO `9`
-- 面板更新时间: `2026-02-27 00:16:37 CST`
+- 当前分支: `codex/m5-t16-runloop-endings`
+- 最近提交: `PENDING`
+- 最近一次绿色检查: `2026-02-27 00:50:59 CST`
+- 当前 NEXT（唯一）：**T17**
+- 看板统计：DONE `16` / TODO `8`
+- 面板更新时间: `2026-02-27 00:51:21 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 80/80 passed (editmode_results_t15.xml) |
+| EditMode tests | ✅ | 89/89 passed (editmode_results_t16.xml) |
 | PlayMode tests | ⬜ | missing |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -40,13 +40,24 @@
 - **M2 实质完成**：WorldLoopSystem（seasons/TimePasses/debounce/multipliers）；GreedyCaptureSystem（lock-safe/deterministic）；Uniqueness+UniquenessGroup（deck skip/fallback）；Investigation/Heat（WorldThreatSpawner + seize/cover greedy）；均有测试覆盖。
 - **M3 实质完成**：InfluenceMergeSystem（combine→decay，lock-safe，scanInterval）；instance overridesDelta（增量存储/Save/Load）；mutations→xtriggers→induces 严格结算顺序；均有回归测试。
 
-### ❗ 当前三大“可验证缺口”（阻断复刻核心体验）
-1) **Challenges（VISION §F）缺失（P0）**：所有 recipe 纯确定性产出，无成功/失败分支、无成功率预览。
-2) **EventQueue（VISION §N/§3.2）缺失（P1）**：无可序列化延迟事件队列；induces/cascade 同 tick 同步嵌套执行；Save/Load 无 pending events。
-3) **Legacy/RunLoop/Endings（VISION §M5）缺失（P1）**：无限沙盒；无开局配置、胜负条件、结算屏、重开。
+### ✅ 已关闭的审查缺口（2026-02-27 已实现）
+1) **Challenges（VISION §F）已完成（T14 / P0）**
+   - Recipe 支持 success/failure 分支产出
+   - Preview 显示成功率且不消耗 RNG
+   - Save/Load 不 reroll（RNG state 恢复一致）
+2) **EventQueue（VISION §N/§3.2）已完成（T15 / P1）**
+   - PendingEventQueue：pendingEvents + executedEventKeys 可序列化
+   - deterministic drain（dueTick asc, key asc）
+   - induces → next-tick RunRecipe 已迁移
 
-> 其余重要但不阻塞的：PlayMode 集成测试覆盖低（P2）；deck gating by loss/threat 缺失（P2）；induces throttle 缺失（P2）；Influence merge timer 未序列化（P3）；mod/patch layer 缺失（P3）；Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
+### ❗ 当前核心缺口（阻断“发布质量”）
+1) **PlayMode 集成测试缺失（P2）**
+   - 目前主要依赖 EditMode；仍需场景级流程回归（启动/结算/重开）
 
+> 其余重要但不阻塞的：
+> PlayMode 集成测试缺失（P2）；deck gating by loss/threat 缺失（P2）；induces throttle 缺失（P2）；
+> InfluenceMerge scanCountdownSec 序列化缺失（P3）；core/mod/patch layer 缺失（P3）；
+> Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
 ---
 
 ## 1) 迭代节奏规则（强制）
@@ -80,7 +91,7 @@
 | T13 | DONE | P2 | M2 | Investigation / Heat 威胁线最小闭环 | Codex | 已完成 |
 | T14 | DONE | P0 | M4 | Challenges（检定/成功率系统） | Codex | ChallengeDefinition + roll + Preview successRate + 6 tests |
 | T15 | DONE | P1 | M4 | EventQueue 可序列化延迟事件队列 + 去重 key | Codex | pendingEvents + executed keys + induces->next-tick RunRecipe |
-| T16 | TODO | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | LegacyDefinition + EndingDefinition + RunLoopSystem + legacies.json |
+| T16 | DONE | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | RunLoopSystem + legacies/endings + Ending overlay + 9 tests |
 | T17 | TODO | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Bootstrap scene → play → save/load → verify |
 | T18 | TODO | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.ShouldInject 检测 loss/threat |
 | T19 | TODO | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | 防连锁爆炸；需持久化计数 |
@@ -167,3 +178,18 @@ cd ~/Desktop/project/card
 ## Migration Note
 - 已迁移行为：`StationView.ResolveLegacySituation` 中的 `induces` 不再同步写入 `linkedQueue`，改为 enqueue `RunRecipe` 事件（`dueTick = currentTick + 1`）。
 - drain 时通过 `StationView.TryStartQueuedLegacyRecipe(...)` 进入已有配方执行入口（`ResolveRecipeById` 路径），避免复制执行逻辑。
+
+# ✅ T16：Legacy / RunLoop / Endings（M5 闭环）
+**Status**: DONE（P1）  
+**Priority**: P1  
+**Milestone**: M5  
+**Owner**: Codex
+
+## Integration Note
+- Ending checks 固定集成点：`TableRoot.CleanupStep` 中，`PendingEventQueue.Drain(...)` 之后、`ProgressionSystem.Update(...)` 之前。  
+- 说明：未改 8-step 调度顺序，只在既有 `Cleanup` 步骤内部插入固定 RunLoop 检查点。
+
+## Counter Advance Note
+- `dreadCount` / `fascinationCount` 不按 frame 增长，而按 `WorldLoopState.cycleCount` 增量推进。  
+- 每当 cycle +1：按 `instanceId` 升序确定性选择并 `ConsumeOne` 对应 tag（`dread`/`fascination`）各 1 张，随后做阈值判定。  
+- `lastProcessedCycleCount` 持久化到存档，读档后不会重复消费同一 cycle。

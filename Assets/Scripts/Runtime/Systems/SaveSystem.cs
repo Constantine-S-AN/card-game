@@ -32,6 +32,7 @@ namespace CultistTech.Runtime.Systems
         private readonly Func<int> _eventQueueTickProvider;
         private readonly Func<List<PendingEvent>> _pendingEventsProvider;
         private readonly Func<List<string>> _executedEventKeysProvider;
+        private readonly Func<RunLoopSave> _runLoopStateProvider;
         private readonly EventBus _eventBus;
 
         public SaveSystem(
@@ -48,7 +49,8 @@ namespace CultistTech.Runtime.Systems
             Func<TimeControlSave> timeControlProvider = null,
             Func<int> eventQueueTickProvider = null,
             Func<List<PendingEvent>> pendingEventsProvider = null,
-            Func<List<string>> executedEventKeysProvider = null)
+            Func<List<string>> executedEventKeysProvider = null,
+            Func<RunLoopSave> runLoopStateProvider = null)
         {
             _cardsProvider = cardsProvider;
             _situationsProvider = situationsProvider;
@@ -63,6 +65,7 @@ namespace CultistTech.Runtime.Systems
             _eventQueueTickProvider = eventQueueTickProvider;
             _pendingEventsProvider = pendingEventsProvider;
             _executedEventKeysProvider = executedEventKeysProvider;
+            _runLoopStateProvider = runLoopStateProvider;
             _eventBus = eventBus;
         }
 
@@ -79,6 +82,7 @@ namespace CultistTech.Runtime.Systems
                 .OrderBy(item => item.zOrder ?? 0)
                 .ThenBy(item => item.instanceId, StringComparer.Ordinal)
                 .ToList();
+            var runLoopState = CloneRunLoopSave(_runLoopStateProvider?.Invoke());
 
             var saveData = new SaveData
             {
@@ -92,7 +96,15 @@ namespace CultistTech.Runtime.Systems
                 timeControl = CloneTimeControlState(_timeControlProvider?.Invoke()),
                 eventQueueTick = Mathf.Max(0, _eventQueueTickProvider?.Invoke() ?? 0),
                 pendingEvents = ClonePendingEvents(_pendingEventsProvider?.Invoke()),
-                executedEventKeys = CloneEventKeys(_executedEventKeysProvider?.Invoke())
+                executedEventKeys = CloneEventKeys(_executedEventKeysProvider?.Invoke()),
+                runState = runLoopState.runState,
+                currentLegacyId = runLoopState.currentLegacyId,
+                currentEndingId = runLoopState.currentEndingId,
+                lossGraceElapsedSec = runLoopState.lossGraceElapsedSec,
+                dreadCount = runLoopState.dreadCount,
+                fascinationCount = runLoopState.fascinationCount,
+                legacyStartApplied = runLoopState.legacyStartApplied,
+                runLoopLastProcessedCycleCount = runLoopState.lastProcessedCycleCount
             };
 
             var plainModel = CreatePlainJsonModel(saveData);
@@ -129,6 +141,25 @@ namespace CultistTech.Runtime.Systems
             saveData.pendingEvents = ClonePendingEvents(saveData.pendingEvents);
             saveData.executedEventKeys = CloneEventKeys(saveData.executedEventKeys);
             saveData.worldElapsedSec = Mathf.Max(0f, saveData.worldElapsedSec);
+            var normalizedRunLoop = CloneRunLoopSave(new RunLoopSave
+            {
+                runState = saveData.runState,
+                currentLegacyId = saveData.currentLegacyId,
+                currentEndingId = saveData.currentEndingId,
+                lossGraceElapsedSec = saveData.lossGraceElapsedSec,
+                dreadCount = saveData.dreadCount,
+                fascinationCount = saveData.fascinationCount,
+                legacyStartApplied = saveData.legacyStartApplied,
+                lastProcessedCycleCount = saveData.runLoopLastProcessedCycleCount
+            });
+            saveData.runState = normalizedRunLoop.runState;
+            saveData.currentLegacyId = normalizedRunLoop.currentLegacyId;
+            saveData.currentEndingId = normalizedRunLoop.currentEndingId;
+            saveData.lossGraceElapsedSec = normalizedRunLoop.lossGraceElapsedSec;
+            saveData.dreadCount = normalizedRunLoop.dreadCount;
+            saveData.fascinationCount = normalizedRunLoop.fascinationCount;
+            saveData.legacyStartApplied = normalizedRunLoop.legacyStartApplied;
+            saveData.runLoopLastProcessedCycleCount = normalizedRunLoop.lastProcessedCycleCount;
             foreach (var card in saveData.cards)
             {
                 if (card == null)
@@ -308,6 +339,16 @@ namespace CultistTech.Runtime.Systems
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(item => item, StringComparer.Ordinal)
                     .ToList(),
+                runState = string.IsNullOrWhiteSpace(saveData.runState)
+                    ? RunState.SelectingLegacy.ToString()
+                    : saveData.runState,
+                currentLegacyId = saveData.currentLegacyId ?? string.Empty,
+                currentEndingId = saveData.currentEndingId ?? string.Empty,
+                lossGraceElapsedSec = Mathf.Max(0f, saveData.lossGraceElapsedSec),
+                dreadCount = Mathf.Max(0, saveData.dreadCount),
+                fascinationCount = Mathf.Max(0, saveData.fascinationCount),
+                legacyStartApplied = saveData.legacyStartApplied,
+                runLoopLastProcessedCycleCount = Mathf.Max(0, saveData.runLoopLastProcessedCycleCount),
                 decks = (saveData.decks ?? new List<DeckSave>())
                     .OrderBy(item => item.deckId, StringComparer.Ordinal)
                     .Select(item => new
@@ -363,6 +404,32 @@ namespace CultistTech.Runtime.Systems
             {
                 paused = source.paused,
                 speedIndex = Mathf.Max(0, source.speedIndex)
+            };
+        }
+
+        private static RunLoopSave CloneRunLoopSave(RunLoopSave source)
+        {
+            if (source == null)
+            {
+                return new RunLoopSave();
+            }
+
+            var normalizedRunState = source.runState != null ? source.runState.Trim() : string.Empty;
+            if (!Enum.TryParse(normalizedRunState, true, out RunState parsedRunState))
+            {
+                parsedRunState = RunState.SelectingLegacy;
+            }
+
+            return new RunLoopSave
+            {
+                runState = parsedRunState.ToString(),
+                currentLegacyId = source.currentLegacyId != null ? source.currentLegacyId.Trim() : string.Empty,
+                currentEndingId = source.currentEndingId != null ? source.currentEndingId.Trim() : string.Empty,
+                lossGraceElapsedSec = Mathf.Max(0f, source.lossGraceElapsedSec),
+                dreadCount = Mathf.Max(0, source.dreadCount),
+                fascinationCount = Mathf.Max(0, source.fascinationCount),
+                legacyStartApplied = source.legacyStartApplied,
+                lastProcessedCycleCount = Mathf.Max(0, source.lastProcessedCycleCount)
             };
         }
 
