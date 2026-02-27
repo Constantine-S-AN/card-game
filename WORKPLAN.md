@@ -16,7 +16,7 @@
 
 - 当前 Milestone: **M5**
 - 当前分支: `codex/m5-t16-runloop-endings`
-- 最近提交: `PENDING`
+- 最近提交: `8304fa1`
 - 最近一次绿色检查: `2026-02-27 00:50:59 CST`
 - 当前 NEXT（唯一）：**T17**
 - 看板统计：DONE `16` / TODO `8`
