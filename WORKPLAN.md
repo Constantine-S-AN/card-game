@@ -43,7 +43,7 @@
 
 - 当前 Milestone: **M8**
 - 当前分支: `codex/m8-t31-validate-patch-diff`
-- 最近提交: `5c58999`
+- 最近提交: `d26d409`
 - 最近一次绿色检查: `2026-02-27 23:38Z`（T31 EditMode + ValidateContent 全绿）
 - 当前 NEXT（唯一）：**None (M8 complete)**
 - 看板统计：DONE `33` / TODO `0`
