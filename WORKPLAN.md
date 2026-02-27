@@ -42,18 +42,18 @@
 ### Auto Status (generated)
 
 - 当前 Milestone: **M6**
-- 当前分支: `codex/m6-t25-threat-definition`
+- 当前分支: `codex/m6-t26-recipe-global-aspects`
 - 最近提交: `N/A`（用 `git rev-parse --short HEAD` 填）
-- 最近一次绿色检查: `2026-02-27 20:37Z`（T25 EditMode 全绿）
-- 当前 NEXT（唯一）：**T26**
-- 看板统计：DONE `25` / TODO `8`（T26–T33）
+- 最近一次绿色检查: `2026-02-27 21:05Z`（T26 EditMode 全绿）
+- 当前 NEXT（唯一）：**T27**
+- 看板统计：DONE `26` / TODO `7`（T27–T33）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
-| EditMode tests | ✅ | 129/129 passed |
+| EditMode tests | ✅ | 133/133 passed |
 | PlayMode tests | ✅ | 7/7 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
@@ -104,7 +104,7 @@
 |---|---|---:|---|---|---|---|
 | T01–T24 | DONE | — | M1–M5 | 历史任务（引擎底座、确定性、存档、闭环、patch layer、reset等） | Codex | 已完成；详见 Archive/历史记录 |
 | **T25** | DONE | **P1** | **M6** | ThreatDefinition：数据驱动威胁配置 | Codex | ✅ 已完成：新增 `threats.json` + `ThreatDefinition`；`WorldThreatSpawner` 改为读取 ThreatDefinition（无硬编码 `investigation_case`） |
-| **T26** | TODO | **P1** | **M6** | Recipe `requiresGlobalAspects`：world-scope gate | Codex | RecipeEngine 评估 globalAspects；StationView 传入 ProgressionSystem.GlobalAspects；≥4 tests |
+| **T26** | DONE | **P1** | **M6** | Recipe `requiresGlobalAspects`：world-scope gate | Codex | ✅ 已完成：RecipeEngine 在 Resolve+Preview 匹配阶段评估 `requiresGlobalAspects`；StationView 传入 Progression globalAspects；新增 4 个 EditMode 测试 |
 | T27 | TODO | P2 | M7 | 内容扩展 Phase 1：多 Legacy + Recipe 长链 | Codex | ≥3 legacies；≥6 verbs；≥8 situations；≥5 linked chains；legacy 选择 UI |
 | T28 | TODO | P2 | M8 | HUD 速度指示 + 暂停视觉 | Codex | speed 显示 `1×/2×/4×`；TimePasses 暂停提示；PlayMode test |
 | T29 | TODO | P3 | M6 | `deleted:true` 支持（ContentLoader） | Codex | 真删除语义；工具链可见；≥2 tests |

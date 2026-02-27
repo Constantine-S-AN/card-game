@@ -2234,6 +2234,30 @@ namespace CultistTech.Runtime.Content
                 }
 
                 recipe.chance = Mathf.Clamp01(recipe.chance);
+                var normalizedGlobalRequirements = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var requirement in recipe.requiresGlobalAspects ?? new Dictionary<string, int>())
+                {
+                    var key = requirement.Key != null ? requirement.Key.Trim() : string.Empty;
+                    if (key.Length == 0)
+                    {
+                        errors.Add($"{recipePath}: requiresGlobalAspects contains an empty key.");
+                        continue;
+                    }
+
+                    if (requirement.Value < 1)
+                    {
+                        errors.Add($"{recipePath}: requiresGlobalAspects['{key}'] must be >= 1.");
+                        continue;
+                    }
+
+                    if (!normalizedGlobalRequirements.TryGetValue(key, out var existingValue)
+                        || requirement.Value > existingValue)
+                    {
+                        normalizedGlobalRequirements[key] = requirement.Value;
+                    }
+                }
+
+                recipe.requiresGlobalAspects = normalizedGlobalRequirements;
                 recipe.linked ??= new List<string>();
                 var normalizedLinked = new List<string>();
                 foreach (var linkedIdRaw in recipe.linked)

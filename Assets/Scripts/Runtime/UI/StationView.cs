@@ -1325,7 +1325,7 @@ namespace CultistTech.Runtime.UI
             }
             else
             {
-                result = _tableRoot.RecipeEngine.Resolve(verbId, slotInputs);
+                result = _tableRoot.RecipeEngine.Resolve(verbId, slotInputs, _tableRoot.GlobalAspects);
             }
 
             ApplyConsumeAndReturns(result.consumedInstanceIds, result.returnedInstanceIds, result.matchedRecipeId);
@@ -1387,7 +1387,7 @@ namespace CultistTech.Runtime.UI
                 return string.Empty;
             }
 
-            return _tableRoot.RecipeEngine.FindBestRecipeId(verbId, GatherSlotInputs());
+            return _tableRoot.RecipeEngine.FindBestRecipeId(verbId, GatherSlotInputs(), _tableRoot.GlobalAspects);
         }
 
         private void QueueInducedRecipesForNextTick(RecipeResult result, string sourceRecipeId)
@@ -2046,7 +2046,7 @@ namespace CultistTech.Runtime.UI
                 }
                 else
                 {
-                    _latestPreview = _tableRoot.RecipeEngine.Preview(verbId, GatherSlotInputs());
+                    _latestPreview = _tableRoot.RecipeEngine.Preview(verbId, GatherSlotInputs(), _tableRoot.GlobalAspects);
                     previewText.text = BuildLegacyPreviewText(_latestPreview);
                 }
             }

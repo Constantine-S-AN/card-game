@@ -153,6 +153,7 @@ namespace CultistTech.Runtime.Model
         public List<string> requiresAnyTags = new();
         public List<string> requiresAnyIds = new();
         public List<string> forbidsTagsAny = new();
+        public Dictionary<string, int> requiresGlobalAspects = new();
         public Dictionary<string, int> minAspects = new();
         public Dictionary<string, int> minTotalAspects = new();
         public Dictionary<string, Dictionary<string, int>> perSlotMinAspects = new();

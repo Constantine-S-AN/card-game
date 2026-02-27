@@ -76,6 +76,8 @@ namespace CultistTech.Runtime.Systems
 
     public sealed class RecipeEngine
     {
+        private static readonly IReadOnlyDictionary<string, int> EmptyGlobalAspects =
+            new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly ContentDatabase _content;
         private readonly Func<string, bool> _isRecipeEnabled;
         private readonly SeededRng _rng;
@@ -92,7 +94,10 @@ namespace CultistTech.Runtime.Systems
             _rng = rng ?? new SeededRng();
         }
 
-        public RecipeResult Resolve(string verbId, IReadOnlyList<CardInstance> slotCards)
+        public RecipeResult Resolve(
+            string verbId,
+            IReadOnlyList<CardInstance> slotCards,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             var syntheticSlots = new List<RecipeInputSlot>();
             for (var index = 0; index < slotCards.Count; index += 1)
@@ -104,13 +109,16 @@ namespace CultistTech.Runtime.Systems
                 });
             }
 
-            return Resolve(verbId, syntheticSlots);
+            return Resolve(verbId, syntheticSlots, globalAspects);
         }
 
-        public RecipeResult Resolve(string verbId, IReadOnlyList<RecipeInputSlot> slotInputs)
+        public RecipeResult Resolve(
+            string verbId,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             var normalizedInputs = NormalizeSlots(slotInputs);
-            var match = FindBestMatch(verbId, normalizedInputs);
+            var match = FindBestMatch(verbId, normalizedInputs, globalAspects);
             if (match == null)
             {
                 var result = new RecipeResult();
@@ -144,14 +152,20 @@ namespace CultistTech.Runtime.Systems
             return ResolveMatchedRecipe(recipe, normalizedInputs);
         }
 
-        public string FindBestRecipeId(string verbId, IReadOnlyList<RecipeInputSlot> slotInputs)
+        public string FindBestRecipeId(
+            string verbId,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             var normalizedInputs = NormalizeSlots(slotInputs);
-            var match = FindBestMatch(verbId, normalizedInputs);
+            var match = FindBestMatch(verbId, normalizedInputs, globalAspects);
             return match != null ? match.id ?? string.Empty : string.Empty;
         }
 
-        public bool MatchesRecipeById(string recipeId, IReadOnlyList<RecipeInputSlot> slotInputs)
+        public bool MatchesRecipeById(
+            string recipeId,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             if (string.IsNullOrWhiteSpace(recipeId))
             {
@@ -163,10 +177,13 @@ namespace CultistTech.Runtime.Systems
                 return false;
             }
 
-            return MatchesRecipeConstraints(recipe, slotInputs);
+            return MatchesRecipeConstraints(recipe, slotInputs, globalAspects);
         }
 
-        public bool MatchesAlt(RecipeAltDefinition alt, IReadOnlyList<RecipeInputSlot> slotInputs)
+        public bool MatchesAlt(
+            RecipeAltDefinition alt,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             if (alt == null)
             {
@@ -201,10 +218,13 @@ namespace CultistTech.Runtime.Systems
                     : new Dictionary<string, List<string>>(StringComparer.Ordinal)
             };
 
-            return MatchesRecipeConstraints(constraints, slotInputs);
+            return MatchesRecipeConstraints(constraints, slotInputs, globalAspects);
         }
 
-        public RecipePreviewResult Preview(string verbId, IReadOnlyList<CardInstance> slotCards)
+        public RecipePreviewResult Preview(
+            string verbId,
+            IReadOnlyList<CardInstance> slotCards,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             var syntheticSlots = new List<RecipeInputSlot>();
             for (var index = 0; index < slotCards.Count; index += 1)
@@ -216,14 +236,17 @@ namespace CultistTech.Runtime.Systems
                 });
             }
 
-            return Preview(verbId, syntheticSlots);
+            return Preview(verbId, syntheticSlots, globalAspects);
         }
 
-        public RecipePreviewResult Preview(string verbId, IReadOnlyList<RecipeInputSlot> slotInputs)
+        public RecipePreviewResult Preview(
+            string verbId,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             var normalizedInputs = NormalizeSlots(slotInputs);
             var preview = new RecipePreviewResult();
-            var match = FindBestMatch(verbId, normalizedInputs);
+            var match = FindBestMatch(verbId, normalizedInputs, globalAspects);
             if (match == null)
             {
                 preview.hasMatch = false;
@@ -277,10 +300,13 @@ namespace CultistTech.Runtime.Systems
             return result;
         }
 
-        private RecipeDefinition FindBestMatch(string verbId, IReadOnlyList<RecipeInputSlot> slotInputs)
+        private RecipeDefinition FindBestMatch(
+            string verbId,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects)
         {
             var recipes = GetCandidateRecipes(verbId);
-            var context = BuildMatchContext(slotInputs);
+            var context = BuildMatchContext(slotInputs, globalAspects);
 
             foreach (var candidate in recipes)
             {
@@ -293,7 +319,10 @@ namespace CultistTech.Runtime.Systems
             return null;
         }
 
-        private bool MatchesRecipeConstraints(RecipeDefinition recipe, IReadOnlyList<RecipeInputSlot> slotInputs)
+        private bool MatchesRecipeConstraints(
+            RecipeDefinition recipe,
+            IReadOnlyList<RecipeInputSlot> slotInputs,
+            IReadOnlyDictionary<string, int> globalAspects = null)
         {
             if (recipe == null)
             {
@@ -301,7 +330,7 @@ namespace CultistTech.Runtime.Systems
             }
 
             var normalizedInputs = NormalizeSlots(slotInputs);
-            var context = BuildMatchContext(normalizedInputs);
+            var context = BuildMatchContext(normalizedInputs, globalAspects);
             return Matches(recipe, context);
         }
 
@@ -325,9 +354,14 @@ namespace CultistTech.Runtime.Systems
             return filtered;
         }
 
-        private MatchContext BuildMatchContext(IReadOnlyList<RecipeInputSlot> slots)
+        private MatchContext BuildMatchContext(
+            IReadOnlyList<RecipeInputSlot> slots,
+            IReadOnlyDictionary<string, int> globalAspects)
         {
-            var context = new MatchContext();
+            var context = new MatchContext
+            {
+                globalAspects = NormalizeGlobalAspects(globalAspects)
+            };
             foreach (var inputSlot in slots)
             {
                 if (inputSlot?.card == null)
@@ -372,6 +406,29 @@ namespace CultistTech.Runtime.Systems
             return context;
         }
 
+        private static IReadOnlyDictionary<string, int> NormalizeGlobalAspects(
+            IReadOnlyDictionary<string, int> globalAspects)
+        {
+            if (globalAspects == null || globalAspects.Count == 0)
+            {
+                return EmptyGlobalAspects;
+            }
+
+            var normalized = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var pair in globalAspects)
+            {
+                var key = pair.Key != null ? pair.Key.Trim() : string.Empty;
+                if (key.Length == 0)
+                {
+                    continue;
+                }
+
+                normalized[key] = pair.Value;
+            }
+
+            return normalized.Count > 0 ? normalized : EmptyGlobalAspects;
+        }
+
         private static void AddAspect(IDictionary<string, int> aspects, string aspectId, int value)
         {
             if (string.IsNullOrWhiteSpace(aspectId))
@@ -412,6 +469,21 @@ namespace CultistTech.Runtime.Systems
             foreach (var forbiddenTag in recipe.forbidsTagsAny ?? new List<string>())
             {
                 if (context.tags.Contains(forbiddenTag))
+                {
+                    return false;
+                }
+            }
+
+            foreach (var aspectRequirement in recipe.requiresGlobalAspects ?? new Dictionary<string, int>())
+            {
+                var key = aspectRequirement.Key != null ? aspectRequirement.Key.Trim() : string.Empty;
+                if (key.Length == 0)
+                {
+                    return false;
+                }
+
+                context.globalAspects.TryGetValue(key, out var currentValue);
+                if (currentValue < aspectRequirement.Value)
                 {
                     return false;
                 }
@@ -1219,6 +1291,7 @@ namespace CultistTech.Runtime.Systems
         {
             public HashSet<string> tags = new(StringComparer.Ordinal);
             public HashSet<string> cardIds = new(StringComparer.Ordinal);
+            public IReadOnlyDictionary<string, int> globalAspects = EmptyGlobalAspects;
             public Dictionary<string, int> totalAspects = new(StringComparer.Ordinal);
             public Dictionary<string, HashSet<string>> slotTags = new(StringComparer.Ordinal);
             public Dictionary<string, Dictionary<string, int>> slotAspects = new(StringComparer.Ordinal);

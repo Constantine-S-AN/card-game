@@ -15,6 +15,9 @@ namespace CultistTech.Runtime.UI
     [DisallowMultipleComponent]
     public sealed class TableRoot : MonoBehaviour
     {
+        private static readonly IReadOnlyDictionary<string, int> EmptyGlobalAspects =
+            new Dictionary<string, int>(StringComparer.Ordinal);
+
         [Header("Layout")]
         [SerializeField] private RectTransform tableArea;
         [SerializeField] private RectTransform cardLayer;
@@ -189,6 +192,8 @@ namespace CultistTech.Runtime.UI
         public EventBus EventBus => _eventBus;
         public GameLog GameLog => _gameLog;
         public ProgressionSystem Progression => _progressionSystem;
+        public IReadOnlyDictionary<string, int> GlobalAspects =>
+            _progressionSystem != null ? _progressionSystem.GlobalAspects : EmptyGlobalAspects;
         public RectTransform DragLayer => dragLayer != null ? dragLayer : cardLayer;
         public RectTransform CardLayer => cardLayer != null ? cardLayer : tableArea;
         public MagnetDecision LastMagnetDecision => _lastMagnetDecision;

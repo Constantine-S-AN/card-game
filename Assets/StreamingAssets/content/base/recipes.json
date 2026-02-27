@@ -1,6 +1,27 @@
 {
   "recipes": [
     {
+      "id": "study_global_gate_demo",
+      "verbId": "study",
+      "label": "Global Gate Demo",
+      "priority": 1000,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "requiresGlobalAspects": {
+        "global_gate_demo": 1
+      },
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "progress", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "This recipe is gated by a global aspect for testing."
+    },
+    {
       "id": "study_pressure_frontier",
       "verbId": "study",
       "label": "Frontier Under Pressure",
