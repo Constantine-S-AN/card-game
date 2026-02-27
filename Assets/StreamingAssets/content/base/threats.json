@@ -1,0 +1,12 @@
+{
+  "threats": [
+    {
+      "id": "investigation",
+      "label": "Investigation",
+      "triggerIfAnyTagsOnTable": ["heat", "evidence", "notoriety", "mystique"],
+      "situationId": "investigation_case",
+      "spawnCardId": "hunter_1",
+      "activeIfAnyTagsOnTable": ["hunter"]
+    }
+  ]
+}

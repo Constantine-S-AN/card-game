@@ -1190,14 +1190,32 @@ namespace CultistTech.Runtime.UI
                 _content,
                 _tableSystem,
                 _eventBus,
-                () =>
+                situationId =>
                 {
-                    var station = FindStationByVerbId("investigation");
-                    return station != null && station.IsRunningSituationId("investigation_case");
+                    if (!_content.TryGetSituation(situationId, out var definition)
+                        || string.IsNullOrWhiteSpace(definition.verbId))
+                    {
+                        return false;
+                    }
+
+                    var station = FindStationByVerbId(definition.verbId);
+                    return station != null && station.IsRunningSituationId(situationId);
                 },
-                () =>
+                situationId =>
                 {
-                    var station = FindStationByVerbId("investigation");
+                    if (!_content.TryGetSituation(situationId, out var definition)
+                        || string.IsNullOrWhiteSpace(definition.verbId))
+                    {
+                        return false;
+                    }
+
+                    if (!_content.TryGetSituationForVerb(definition.verbId, out var mappedSituation)
+                        || !string.Equals(mappedSituation.id, situationId, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    var station = FindStationByVerbId(definition.verbId);
                     return station != null && station.TryStartSituationFromSystem();
                 },
                 () => HasTableTag("loss"),

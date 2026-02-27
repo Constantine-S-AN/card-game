@@ -21,6 +21,7 @@ namespace CultistTech.Runtime.Content
         private const string InfluencesFileName = "influences.json";
         private const string LegaciesFileName = "legacies.json";
         private const string EndingsFileName = "endings.json";
+        private const string ThreatsFileName = "threats.json";
         public const int SupportedSchemaVersion = 1;
 
         private sealed class PackageDescriptor
@@ -86,6 +87,7 @@ namespace CultistTech.Runtime.Content
             var mergedSituations = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var mergedLegacies = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var mergedEndings = new Dictionary<string, JObject>(StringComparer.Ordinal);
+            var mergedThreats = new Dictionary<string, JObject>(StringComparer.Ordinal);
 
             var cardOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var verbOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -95,6 +97,7 @@ namespace CultistTech.Runtime.Content
             var situationOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var legacyOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var endingOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
+            var threatOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var localizationZh = new Dictionary<string, string>(StringComparer.Ordinal);
 
             foreach (var package in packages)
@@ -179,6 +182,16 @@ namespace CultistTech.Runtime.Content
                     contentRoot,
                     "ending");
 
+                MergeJsonEntries(
+                    package,
+                    ThreatsFileName,
+                    "threats",
+                    mergedThreats,
+                    threatOrigins,
+                    errors,
+                    contentRoot,
+                    "threat");
+
                 MergeLocalization(package, localizationZh, errors, contentRoot);
             }
 
@@ -222,6 +235,11 @@ namespace CultistTech.Runtime.Content
                 endingOrigins,
                 EndingsFileName,
                 errors);
+            var threatsById = DeserializeMergedEntries<ThreatDefinition>(
+                mergedThreats,
+                threatOrigins,
+                ThreatsFileName,
+                errors);
             var world = LoadWorldDefinition(contentRoot, errors);
             var seasonsById = LoadSeasons(packages, contentRoot, errors);
             var influencesById = LoadInfluences(packages, contentRoot, errors, out var influenceGroupById);
@@ -243,6 +261,8 @@ namespace CultistTech.Runtime.Content
                 legacyOrigins,
                 endingsById,
                 endingOrigins,
+                threatsById,
+                threatOrigins,
                 world,
                 seasonsById,
                 influencesById,
@@ -268,7 +288,8 @@ namespace CultistTech.Runtime.Content
                 influencesById,
                 influenceGroupById,
                 legaciesById,
-                endingsById);
+                endingsById,
+                threatsById.Values);
         }
 
         public static ContentMergeDebugReport BuildMergeDebugReport()
@@ -475,6 +496,12 @@ namespace CultistTech.Runtime.Content
                     typeName = "endings",
                     fileName = EndingsFileName,
                     rootFieldName = "endings"
+                },
+                new EntryTypeDescriptor
+                {
+                    typeName = "threats",
+                    fileName = ThreatsFileName,
+                    rootFieldName = "threats"
                 }
             };
         }
@@ -525,6 +552,11 @@ namespace CultistTech.Runtime.Content
             if (normalized == "ending")
             {
                 return "endings";
+            }
+
+            if (normalized == "threat")
+            {
+                return "threats";
             }
 
             return normalized;
@@ -705,6 +737,7 @@ namespace CultistTech.Runtime.Content
                 "influences.json",
                 "progression.json",
                 "situations.json",
+                ThreatsFileName,
                 LegaciesFileName,
                 EndingsFileName
             };
@@ -2081,6 +2114,8 @@ namespace CultistTech.Runtime.Content
             IReadOnlyDictionary<string, string> legacyOrigins,
             IReadOnlyDictionary<string, EndingDefinition> endingsById,
             IReadOnlyDictionary<string, string> endingOrigins,
+            IReadOnlyDictionary<string, ThreatDefinition> threatsById,
+            IReadOnlyDictionary<string, string> threatOrigins,
             WorldDefinition world,
             IReadOnlyDictionary<string, SeasonDefinition> seasonsById,
             IReadOnlyDictionary<string, InfluenceTierDefinition> influencesById,
@@ -2598,6 +2633,14 @@ namespace CultistTech.Runtime.Content
                 }
             }
 
+            ValidateThreats(
+                threatsById,
+                threatOrigins,
+                situationsById,
+                cardsById,
+                influencesById,
+                errors);
+
             if (legaciesById == null || legaciesById.Count == 0)
             {
                 errors.Add($"{LegaciesFileName}: at least one legacy is required.");
@@ -2719,6 +2762,47 @@ namespace CultistTech.Runtime.Content
 
             ValidateWorldAndSeasons(world, seasonsById, cardsById, influencesById, decksById, errors);
 
+        }
+
+        private static void ValidateThreats(
+            IReadOnlyDictionary<string, ThreatDefinition> threatsById,
+            IReadOnlyDictionary<string, string> threatOrigins,
+            IReadOnlyDictionary<string, SituationDefinition> situationsById,
+            IReadOnlyDictionary<string, CardDefinition> cardsById,
+            IReadOnlyDictionary<string, InfluenceTierDefinition> influencesById,
+            ICollection<string> errors)
+        {
+            if (threatsById == null || threatsById.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var threat in threatsById.Values)
+            {
+                if (threat == null)
+                {
+                    continue;
+                }
+
+                var threatPath = BuildEntryPath(ThreatsFileName, threat.id, threatOrigins);
+                if (string.IsNullOrWhiteSpace(threat.situationId))
+                {
+                    errors.Add($"{threatPath}: situationId is required.");
+                }
+                else if (!situationsById.ContainsKey(threat.situationId))
+                {
+                    errors.Add($"{threatPath}: situationId '{threat.situationId}' missing in situations.");
+                }
+
+                if (string.IsNullOrWhiteSpace(threat.spawnCardId))
+                {
+                    errors.Add($"{threatPath}: spawnCardId is required.");
+                }
+                else if (!IsCardOrInfluenceId(threat.spawnCardId, cardsById, influencesById))
+                {
+                    errors.Add($"{threatPath}: spawnCardId '{threat.spawnCardId}' missing in elements/influences.");
+                }
+            }
         }
 
         private static void ValidateInfluences(

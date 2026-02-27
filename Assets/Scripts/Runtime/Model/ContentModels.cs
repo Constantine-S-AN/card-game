@@ -74,6 +74,24 @@ namespace CultistTech.Runtime.Model
     }
 
     [Serializable]
+    public sealed class ContentRootThreats
+    {
+        public List<ThreatDefinition> threats = new();
+    }
+
+    [Serializable]
+    public sealed class ThreatDefinition
+    {
+        public string id = string.Empty;
+        public bool disabled;
+        public string label = string.Empty;
+        public List<string> triggerIfAnyTagsOnTable = new();
+        public string situationId = string.Empty;
+        public string spawnCardId = string.Empty;
+        public List<string> activeIfAnyTagsOnTable = new();
+    }
+
+    [Serializable]
     public sealed class CardDefinition
     {
         public string id = string.Empty;

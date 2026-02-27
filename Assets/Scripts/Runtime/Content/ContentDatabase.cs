@@ -28,6 +28,8 @@ namespace CultistTech.Runtime.Content
         private readonly List<SeasonDefinition> _seasonsInOrder;
         private readonly Dictionary<string, Dictionary<int, InfluenceTierDefinition>> _influencesByGroupAndTier;
         private readonly Dictionary<string, string> _influenceGroupById;
+        private readonly List<ThreatDefinition> _threats = new();
+        private readonly Dictionary<string, ThreatDefinition> _threatsById = new(StringComparer.Ordinal);
 
         public ContentDatabase(
             Dictionary<string, CardDefinition> cardsById,
@@ -50,7 +52,8 @@ namespace CultistTech.Runtime.Content
                 new Dictionary<string, InfluenceTierDefinition>(StringComparer.Ordinal),
                 new Dictionary<string, string>(StringComparer.Ordinal),
                 new Dictionary<string, LegacyDefinition>(StringComparer.Ordinal),
-                new Dictionary<string, EndingDefinition>(StringComparer.Ordinal))
+                new Dictionary<string, EndingDefinition>(StringComparer.Ordinal),
+                null)
         {
         }
 
@@ -67,7 +70,8 @@ namespace CultistTech.Runtime.Content
             Dictionary<string, InfluenceTierDefinition> influencesById = null,
             Dictionary<string, string> influenceGroupById = null,
             Dictionary<string, LegacyDefinition> legaciesById = null,
-            Dictionary<string, EndingDefinition> endingsById = null)
+            Dictionary<string, EndingDefinition> endingsById = null,
+            IEnumerable<ThreatDefinition> threats = null)
         {
             CardsById = cardsById;
             VerbsById = verbsById;
@@ -126,6 +130,7 @@ namespace CultistTech.Runtime.Content
                     StringComparer.Ordinal);
 
             _milestonesInOrder = new List<MilestoneDefinition>(milestonesById.Values);
+            SetThreats(threats);
         }
 
         public bool TryGetCard(string cardId, out CardDefinition definition)
@@ -186,6 +191,47 @@ namespace CultistTech.Runtime.Content
         public IReadOnlyCollection<SituationDefinition> GetSituations()
         {
             return SituationsById.Values;
+        }
+
+        public IReadOnlyList<ThreatDefinition> GetThreats()
+        {
+            return _threats;
+        }
+
+        public bool TryGetThreat(string id, out ThreatDefinition definition)
+        {
+            definition = null;
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return false;
+            }
+
+            return _threatsById.TryGetValue(id, out definition);
+        }
+
+        internal void SetThreats(IEnumerable<ThreatDefinition> items)
+        {
+            _threats.Clear();
+            _threatsById.Clear();
+
+            if (items == null)
+            {
+                return;
+            }
+
+            foreach (var threat in items
+                         .Where(item => item != null && !item.disabled && !string.IsNullOrWhiteSpace(item.id))
+                         .OrderBy(item => item.id, StringComparer.Ordinal))
+            {
+                threat.id = threat.id.Trim();
+                if (threat.id.Length == 0 || _threatsById.ContainsKey(threat.id))
+                {
+                    continue;
+                }
+
+                _threatsById[threat.id] = threat;
+                _threats.Add(threat);
+            }
         }
 
         public IReadOnlyList<LegacyDefinition> GetLegacies()
