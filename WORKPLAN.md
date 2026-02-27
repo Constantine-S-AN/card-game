@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/m5-t17-playmode-integration`
-- 最近提交: `fac6527`
-- 最近一次绿色检查: `2026-02-27 01:22:18 CST`
-- 当前 NEXT（唯一）：**T18**
-- 看板统计：DONE `17` / TODO `7`
-- 面板更新时间: `2026-02-27 01:22:18 CST`
+- 当前分支: `codex/m5-t18-deck-gating`
+- 最近提交: `eb2ac51`
+- 最近一次绿色检查: `2026-02-27 01:38:20 CST`
+- 当前 NEXT（唯一）：**T19**
+- 看板统计：DONE `18` / TODO `6`
+- 面板更新时间: `2026-02-27 01:38:20 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 89/89 passed (editmode_results_t16.xml) |
+| EditMode tests | ✅ | 95/95 passed (editmode_results_t18.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -51,11 +51,11 @@
    - induces → next-tick RunRecipe 已迁移
 
 ### ❗ 当前核心缺口（阻断“发布质量”）
-1) **Deck Gating by loss/threat 缺失（P2）**
-   - `loss/threat` 对抽牌系统的冻结未完全数据化，仍需补强
+1) **Induces 节流缺失（P2）**
+   - 尚无全局上限/每卡冷却，仍存在连锁爆炸风险
 
 > 其余重要但不阻塞的：
-> PlayMode 集成测试缺失（P2）；deck gating by loss/threat 缺失（P2）；induces throttle 缺失（P2）；
+> induces throttle 缺失（P2）；
 > InfluenceMerge scanCountdownSec 序列化缺失（P3）；core/mod/patch layer 缺失（P3）；
 > Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
 ---
@@ -93,7 +93,7 @@
 | T15 | DONE | P1 | M4 | EventQueue 可序列化延迟事件队列 + 去重 key | Codex | pendingEvents + executed keys + induces->next-tick RunRecipe |
 | T16 | DONE | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | RunLoopSystem + legacies/endings + Ending overlay + 9 tests |
 | T17 | DONE | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Main scene bootstrap + run/save-load/eventqueue/ending/restart |
-| T18 | TODO | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.ShouldInject 检测 loss/threat |
+| T18 | DONE | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.Update 前置 gating：loss/trouble/raid + Ending/调查态 |
 | T19 | TODO | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | 防连锁爆炸；需持久化计数 |
 | T20 | TODO | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | 读档后不瞬间合成 |
 | T21 | TODO | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | StationView/PreviewPanel 展示 challengeSuccessRate |
@@ -206,3 +206,15 @@ cd ~/Desktop/project/card
 - PendingEventQueue 在 `Save during pending -> Load -> Drain` 后只执行一次（dedupe key 保持）
 - `loss` 触发 Arrested 结局的 grace 判定在 PlayMode 下生效
 - 结局后 Restart 路径可恢复非 Ending 状态并继续 run
+
+# ✅ T18：Deck Gating by loss/threat（注入冻结）
+**Status**: DONE（P2）  
+**Priority**: P2  
+**Milestone**: M2–M5  
+**Owner**: Codex
+
+## Gating Note
+- 阻塞信号：`loss` / `trouble` / `raid`（统一在 `DeckManager.BlockingSignalKeys`）。
+- 集成点：`DeckManager.Update` 的倒计时递减前置检查；命中后直接返回，保证 **不递减 countdown、不执行注入**。
+- 外部阻塞：`TableRoot` 通过回调补充 `RunLoopSystem.IsEndingActive` 与 `investigation_case` 运行态（raid-like 情境）。
+- 说明：未改 8-step 调度顺序，只在既有 Deck 更新逻辑内部增加固定 gating 判定。
