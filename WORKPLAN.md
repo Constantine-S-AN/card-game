@@ -43,7 +43,7 @@
 
 - 当前 Milestone: **M8**
 - 当前分支: `codex/m8-t30-tooltip-polish`
-- 最近提交: `ec77318`
+- 最近提交: `899ba3c`
 - 最近一次绿色检查: `2026-02-27 23:21Z`（T30 EditMode + PlayMode 全绿）
 - 当前 NEXT（唯一）：**T31**
 - 看板统计：DONE `32` / TODO `1`（T31）
