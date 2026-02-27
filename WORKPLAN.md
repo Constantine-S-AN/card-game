@@ -1,0 +1,169 @@
+# WORKPLAN.md — Iteration Plan (Claude Review → Codex Execute)
+
+> North Star: `VISION.md` 是唯一真相源。任何任务必须映射到 VISION 的条款与验收。  
+> Workflow: Claude = Reviewer/Planner（产出 Ti 指令包）；Codex = Executor（严格只做一个 Ti）。  
+> Guardrails: determinism / save-load continuity / lock safety / data-driven / clean-room.
+
+- VISION: `./VISION.md`
+- Reviewer System Prompt: `./prompts/claude_reviewer_system.txt`
+- Latest Review: **2026-02-26 全仓审查（本文件已更新为“审查后版本”）**
+
+---
+
+## 0) 项目状态面板（本轮起点）
+<!-- AUTOSTATUS:BEGIN -->
+## Auto Status (generated)
+
+- 当前 Milestone: **M5**
+- 当前分支: `N/A` (unknown)
+- 最近提交: `N/A`
+- 最近一次绿色检查: `2026-02-27 00:16:01 CST`
+- 当前 NEXT（唯一）：**T16**
+- 看板统计：DONE `15` / TODO `9`
+- 面板更新时间: `2026-02-27 00:16:37 CST`
+
+| Check | Status | Note |
+|---|---|---|
+| compile_check | ✅ | errors=0 warnings=0 unity=0 |
+| Validate Content | ✅ | passed (validate_content.log) |
+| EditMode tests | ✅ | 80/80 passed (editmode_results_t15.xml) |
+| PlayMode tests | ⬜ | missing |
+| Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
+<!-- AUTOSTATUS:END -->
+
+---
+
+## A) Review Summary（2026-02-26 全仓审查结论）
+
+### ✅ 已经很稳的部分（机制底座）
+- **M1 实质完成**：SeededRng（Xorshift32）+ RNG save/load；Deck runtime state；TimeSystem lock safety；Pause/FastForward（simDt）；Z-order serialization；8-step SimulationTickScheduler；Save/Load 精确恢复；均有 EditMode 回归钉死。
+- **M2 实质完成**：WorldLoopSystem（seasons/TimePasses/debounce/multipliers）；GreedyCaptureSystem（lock-safe/deterministic）；Uniqueness+UniquenessGroup（deck skip/fallback）；Investigation/Heat（WorldThreatSpawner + seize/cover greedy）；均有测试覆盖。
+- **M3 实质完成**：InfluenceMergeSystem（combine→decay，lock-safe，scanInterval）；instance overridesDelta（增量存储/Save/Load）；mutations→xtriggers→induces 严格结算顺序；均有回归测试。
+
+### ❗ 当前三大“可验证缺口”（阻断复刻核心体验）
+1) **Challenges（VISION §F）缺失（P0）**：所有 recipe 纯确定性产出，无成功/失败分支、无成功率预览。
+2) **EventQueue（VISION §N/§3.2）缺失（P1）**：无可序列化延迟事件队列；induces/cascade 同 tick 同步嵌套执行；Save/Load 无 pending events。
+3) **Legacy/RunLoop/Endings（VISION §M5）缺失（P1）**：无限沙盒；无开局配置、胜负条件、结算屏、重开。
+
+> 其余重要但不阻塞的：PlayMode 集成测试覆盖低（P2）；deck gating by loss/threat 缺失（P2）；induces throttle 缺失（P2）；Influence merge timer 未序列化（P3）；mod/patch layer 缺失（P3）；Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
+
+---
+
+## 1) 迭代节奏规则（强制）
+- [ ] Codex 每次只执行一个 Ti（不得越界修改其他任务）
+- [ ] 每个 Ti 必须包含：Goal/Non-goals/Files/Verification/Manual Checks/Acceptance Mapping
+- [ ] 涉及随机/调度/存档：必须显式写 determinism + save/load 策略与验证方式（且有测试）
+- [ ] 涉及 lock/slot/greedy/merge/decay：必须写“不会误伤 locked/in-slot/persistent”的证明（测试/断言）
+- [ ] 完成 Ti 后必须更新：
+  - 状态面板（0）
+  - 看板状态（2）
+  - Ti 的 DoD/验收勾选（3）
+
+---
+
+## 2) 任务看板（只做一个，其他排队）
+
+| ID  | 状态 | 优先级 | Milestone | 标题 | Owner | 备注 |
+|---|---|---:|---|---|---|---|
+| T01 | DONE | P0 | M1 | 可序列化 SeededRng：替换 UnityEngine.Random 并保存 RNG 状态 | Codex | 已完成（含 rngState 持久化与 determinism tests） |
+| T02 | DONE | P1 | M1 | Deck runtime 状态序列化（countdown/drawnCount/entryPool） | Codex | 已完成 |
+| T03 | DONE | P1 | M1 | TimeSystem 跳过 Locked/InSlot（lock safety fix） | Codex | 已完成 |
+| T04 | DONE | P1 | M1 | Pause/Unpause/FastForward（统一 simDt，暂停可整理） | Codex | 已完成 |
+| T05 | DONE | P1 | M1 | Z-order 序列化与恢复（sibling index / z） | Codex | 已完成 |
+| T06 | DONE | P2 | M1 | 全局 Tick 顺序按 VISION 固化（8-step 调度） | Codex | 已完成 |
+| T07 | DONE | P2 | M2 | Uniqueness + UniquenessGroup（互斥组）+ deck 跳过/回退 | Codex | 已完成 |
+| T08 | DONE | P2 | M3 | overridesDelta + mutations→xtriggers→induces 结算顺序钉死 | Codex | 已完成 |
+| T09 | DONE | P2 | M4 | Recipe FSM：Linked/Alt/Chance/Seek | Codex | 已完成 |
+| T10 | DONE | P3 | M1 | Determinism Golden：60s 快照 hash（2/2） | Codex | 已完成 |
+| T11 | DONE | P3 | M1 | WORKPLAN 状态面板自动化（可选） | Codex | 已完成 |
+| T12 | DONE | P2 | M2 | Greedy Slots（贪婪槽位自动吸附） | Codex | 已完成 |
+| T13 | DONE | P2 | M2 | Investigation / Heat 威胁线最小闭环 | Codex | 已完成 |
+| T14 | DONE | P0 | M4 | Challenges（检定/成功率系统） | Codex | ChallengeDefinition + roll + Preview successRate + 6 tests |
+| T15 | DONE | P1 | M4 | EventQueue 可序列化延迟事件队列 + 去重 key | Codex | pendingEvents + executed keys + induces->next-tick RunRecipe |
+| T16 | TODO | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | LegacyDefinition + EndingDefinition + RunLoopSystem + legacies.json |
+| T17 | TODO | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Bootstrap scene → play → save/load → verify |
+| T18 | TODO | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.ShouldInject 检测 loss/threat |
+| T19 | TODO | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | 防连锁爆炸；需持久化计数 |
+| T20 | TODO | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | 读档后不瞬间合成 |
+| T21 | TODO | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | StationView/PreviewPanel 展示 challengeSuccessRate |
+| T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
+| T23 | TODO | P3 | M2 | Season Copy 完整测试覆盖 | Codex | VISION §I：copy 可消耗/本体不可消耗 |
+| T24 | TODO | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | VISION §A §O：Reset → 初始状态 |
+
+---
+
+## 3) 任务详情
+
+> 说明：T01–T13/T10/T11 的“已完成任务档案”保留原内容（见本文件下方 Archive），本次主要新增/更新 **T14–T24**，并刷新面板与风险矩阵。
+
+---
+
+# ✅ T14：Challenges（检定/成功率系统）
+**Status**: DONE（P0）  
+**Priority**: P0  
+**Milestone**: M4  
+**Owner**: Codex  
+**Depends On**: T01（SeededRng）, T08（effective aspects / overridesDelta）, T09（Recipe FSM）
+
+## Goal（目标）
+- 引入 `ChallengeDefinition { aspectKey, difficulty }`，在 `RecipeDefinition` 声明：
+  - `challenges`
+  - `successOutputs`
+  - `failureOutputs`
+- `RecipeEngine` 结算时：
+  - 计算 successRate（线性：aggregate/difficulty → clamp[0,1]）
+  - 使用 `SeededRng.NextFloat()` roll（确定性）
+  - 选择 successOutputs 或 failureOutputs
+- `RecipePreviewResult` 新增 `challengeSuccessRate`（只读，不消耗 RNG）
+- 新增 **6 条 EditMode 测试**：线性成功率、成功路径、失败路径、多 challenge AND、确定性、Save/Load 不 reroll
+
+## Non-goals（明确不做）
+- 不做 Challenge UI 视觉（进度条、tooltip）→ T21
+- 不做 EventQueue → T15
+- 不做 Legacy/Endings → T16
+- 不做多级成功（critical/partial），只做二值 success/failure
+- 不修改 8-step 调度顺序
+
+## Files（改动清单）
+Add:
+- `Assets/Tests/EditMode/ChallengesEditModeTests.cs`
+
+Modify:
+- `Assets/Scripts/Runtime/Model/ContentModels.cs`
+- `Assets/Scripts/Runtime/Systems/RecipeEngine.cs`
+- `Assets/Scripts/Runtime/Content/ContentLoader.cs`
+- `Assets/StreamingAssets/content/base/recipes.json`
+- `WORKPLAN.md`
+
+## Design Notes（关键设计决定）
+1) successRate 线性：`rate = clamp01(aggregateAspect / difficulty)`
+2) 多 challenge：AND 语义（全部通过才成功）；每条独立 roll，按顺序消耗 RNG（确定性）
+3) Preview 只读：只算 successRate，不消耗 RNG，不改状态
+4) 有 challenges 时：优先使用 successOutputs/failureOutputs；保留 outputs 作为兼容 fallback
+5) failureOutputs 为空：失败“无产出”（不 fallback 到 outputs）
+
+## Verification Commands（必须可复制粘贴）
+```bash
+cd ~/Desktop/project/card
+./scripts/compile_check.sh
+
+/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity \
+  -batchmode -nographics -logFile Logs/test_t14.log \
+  -runTests -testPlatform EditMode \
+  -testResults Logs/editmode_results_t14.xml \
+  -projectPath ~/Desktop/project/card
+```
+
+# ✅ T15：EventQueue（可序列化延迟队列）
+**Status**: DONE（P1）  
+**Priority**: P1  
+**Milestone**: M4  
+**Owner**: Codex
+
+## Integration Note
+- Drain 集成点：`TableRoot.CleanupStep` 内，在 `ProgressionSystem.Update` 前执行 `PendingEventQueue.Drain`。  
+- 说明：未改 8-step 调度顺序，仅在既有 `Cleanup` 步骤内部插入固定 drain 点。
+
+## Migration Note
+- 已迁移行为：`StationView.ResolveLegacySituation` 中的 `induces` 不再同步写入 `linkedQueue`，改为 enqueue `RunRecipe` 事件（`dueTick = currentTick + 1`）。
+- drain 时通过 `StationView.TryStartQueuedLegacyRecipe(...)` 进入已有配方执行入口（`ResolveRecipeById` 路径），避免复制执行逻辑。
