@@ -12,6 +12,10 @@ namespace CultistTech.Runtime.Content
     public static class ContentLoader
     {
         private const string ContentFolderName = "content";
+        private const string BaseFolderName = "base";
+        private const string ModsFolderName = "mods";
+        private const string PatchesFolderName = "patches";
+        private const string ManifestFileName = "manifest.json";
         private const string WorldFileName = "world.json";
         private const string SeasonsFileName = "seasons.json";
         private const string InfluencesFileName = "influences.json";
@@ -19,21 +23,10 @@ namespace CultistTech.Runtime.Content
         private const string EndingsFileName = "endings.json";
         public const int SupportedSchemaVersion = 1;
 
-        [Serializable]
-        private sealed class ModManifest
-        {
-            public string name = string.Empty;
-            public string version = string.Empty;
-            public int loadOrder;
-            public string description = string.Empty;
-        }
-
         private sealed class PackageDescriptor
         {
             public string packageId = string.Empty;
             public string rootPath = string.Empty;
-            public int loadOrder;
-            public bool hasManifest;
         }
 
         public sealed class ContentPatchStep
@@ -77,6 +70,11 @@ namespace CultistTech.Runtime.Content
         public static ContentDatabase LoadFromStreamingAssets()
         {
             var contentRoot = Path.Combine(Application.streamingAssetsPath, ContentFolderName);
+            return LoadFromPath(contentRoot);
+        }
+
+        public static ContentDatabase LoadFromPath(string contentRoot)
+        {
             var errors = new List<string>();
             var packages = DiscoverPackages(contentRoot, errors);
 
@@ -225,7 +223,7 @@ namespace CultistTech.Runtime.Content
                 EndingsFileName,
                 errors);
             var world = LoadWorldDefinition(contentRoot, errors);
-            var seasonsById = LoadSeasons(contentRoot, errors);
+            var seasonsById = LoadSeasons(packages, contentRoot, errors);
             var influencesById = LoadInfluences(packages, contentRoot, errors, out var influenceGroupById);
 
             ValidateResolvedGraph(
@@ -355,73 +353,69 @@ namespace CultistTech.Runtime.Content
                 return packages;
             }
 
-            var preferredBasePath = Path.Combine(contentRoot, "base");
+            var preferredBasePath = Path.Combine(contentRoot, BaseFolderName);
             var legacyRootPath = contentRoot;
             var basePath = ShouldUseLegacyBase(preferredBasePath, legacyRootPath)
                 ? legacyRootPath
                 : preferredBasePath;
 
+            // Deterministic package order:
+            // 1) core/base
+            // 2) mods/<modId> in alphabetical modId order
+            // 3) patches/<patchId> in alphabetical patchId order
             packages.Add(new PackageDescriptor
             {
-                packageId = "base",
-                rootPath = basePath,
-                loadOrder = int.MinValue,
-                hasManifest = false
+                packageId = BaseFolderName,
+                rootPath = basePath
             });
 
-            var modsRoot = Path.Combine(contentRoot, "mods");
-            if (!Directory.Exists(modsRoot))
+            var modsRoot = Path.Combine(contentRoot, ModsFolderName);
+            if (Directory.Exists(modsRoot))
             {
-                return packages;
+                var modDirectories = Directory.GetDirectories(modsRoot)
+                    .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
+                    .ToList();
+
+                foreach (var modDirectory in modDirectories)
+                {
+                    var modId = Path.GetFileName(modDirectory) ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(modId))
+                    {
+                        continue;
+                    }
+
+                    packages.Add(new PackageDescriptor
+                    {
+                        packageId = $"{ModsFolderName}/{modId}",
+                        rootPath = modDirectory
+                    });
+                }
             }
 
-            var modDirectories = Directory.GetDirectories(modsRoot)
-                .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
-                .ToList();
-
-            foreach (var modDirectory in modDirectories)
+            var patchesRoot = Path.Combine(contentRoot, PatchesFolderName);
+            if (Directory.Exists(patchesRoot))
             {
-                var modId = Path.GetFileName(modDirectory) ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(modId))
-                {
-                    continue;
-                }
+                var patchDirectories = Directory.GetDirectories(patchesRoot)
+                    .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
+                    .ToList();
 
-                var descriptor = new PackageDescriptor
+                foreach (var patchDirectory in patchDirectories)
                 {
-                    packageId = modId,
-                    rootPath = modDirectory,
-                    loadOrder = int.MaxValue,
-                    hasManifest = false
-                };
-
-                var manifestPath = Path.Combine(modDirectory, "manifest.json");
-                if (File.Exists(manifestPath))
-                {
-                    descriptor.hasManifest = true;
-                    try
+                    var patchId = Path.GetFileName(patchDirectory) ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(patchId))
                     {
-                        var manifest = DeserializeFile<ModManifest>(manifestPath);
-                        descriptor.loadOrder = manifest?.loadOrder ?? int.MaxValue;
+                        continue;
                     }
-                    catch (Exception exception)
-                    {
-                        errors.Add($"{ToRelativePath(contentRoot, manifestPath)}: {exception.Message}");
-                    }
-                }
 
-                packages.Add(descriptor);
+                    packages.Add(new PackageDescriptor
+                    {
+                        packageId = $"{PatchesFolderName}/{patchId}",
+                        rootPath = patchDirectory
+                    });
+                }
             }
 
-            var sortedMods = packages
-                .Where(package => !package.packageId.Equals("base", StringComparison.Ordinal))
-                .OrderBy(package => package.loadOrder)
-                .ThenBy(package => package.packageId, StringComparer.Ordinal)
-                .ToList();
-
-            var result = new List<PackageDescriptor> { packages[0] };
-            result.AddRange(sortedMods);
-            return result;
+            return packages;
         }
 
         private static IReadOnlyList<EntryTypeDescriptor> GetEntryTypeDescriptors()
@@ -463,6 +457,12 @@ namespace CultistTech.Runtime.Content
                     typeName = "situations",
                     fileName = "situations.json",
                     rootFieldName = "situations"
+                },
+                new EntryTypeDescriptor
+                {
+                    typeName = "seasons",
+                    fileName = SeasonsFileName,
+                    rootFieldName = "seasons"
                 },
                 new EntryTypeDescriptor
                 {
@@ -512,6 +512,11 @@ namespace CultistTech.Runtime.Content
                 return "situations";
             }
 
+            if (normalized == "season")
+            {
+                return "seasons";
+            }
+
             if (normalized == "legacy")
             {
                 return "legacies";
@@ -535,91 +540,96 @@ namespace CultistTech.Runtime.Content
             var baseSnapshot = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var touchedByPackages = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-            foreach (var package in packages)
+            for (var packageIndex = 0; packageIndex < packages.Count; packageIndex += 1)
             {
-                var path = Path.Combine(package.rootPath, descriptor.fileName);
-                if (!File.Exists(path))
+                var package = packages[packageIndex];
+                var files = EnumeratePackageJsonFiles(package);
+                foreach (var path in files)
                 {
-                    continue;
-                }
-
-                var rootToken = ReadJsonTokenOrNull(path, report.errors, contentRoot);
-                if (rootToken == null)
-                {
-                    continue;
-                }
-
-                ValidateSchemaVersion(rootToken, path, report.errors, contentRoot);
-                var entries = GetEntryArray(rootToken, descriptor.rootFieldName, path, report.errors, contentRoot);
-                if (entries == null)
-                {
-                    continue;
-                }
-
-                foreach (var token in entries)
-                {
-                    if (token is not JObject incomingEntry)
+                    var rootToken = ReadJsonTokenOrNull(path, report.errors, contentRoot);
+                    if (rootToken == null)
                     {
                         continue;
                     }
 
-                    var id = incomingEntry.Value<string>("id") ?? string.Empty;
-                    if (string.IsNullOrWhiteSpace(id))
-                    {
-                        continue;
-                    }
-
-                    if (!touchedByPackages.TryGetValue(id, out var packageSet))
-                    {
-                        packageSet = new HashSet<string>(StringComparer.Ordinal);
-                        touchedByPackages[id] = packageSet;
-                    }
-
-                    packageSet.Add(package.packageId);
-
-                    var step = new ContentPatchStep
-                    {
-                        entryType = descriptor.typeName,
-                        entryId = id,
-                        packageId = package.packageId,
-                        file = ToRelativePath(contentRoot, path)
-                    };
-
-                    if (incomingEntry.Value<bool?>("disabled") == true)
-                    {
-                        merged.Remove(id);
-                        step.operation = "disabled";
-                        step.note = "entry removed";
-                        step.snapshotJson = string.Empty;
-                        report.steps.Add(step);
-                        continue;
-                    }
-
-                    var hadExisting = merged.ContainsKey(id);
-                    var hasExtends = !string.IsNullOrWhiteSpace(incomingEntry.Value<string>("extends"));
-                    step.operation = hasExtends ? "extends" : (hadExisting ? "patch" : "add");
-
-                    var mergedObject = BuildMergedObject(
-                        id,
-                        incomingEntry,
-                        merged,
+                    ValidateSchemaVersion(rootToken, path, report.errors, contentRoot);
+                    var entries = TryGetEntryArrayForMerge(
+                        rootToken,
+                        descriptor.rootFieldName,
+                        descriptor.fileName,
                         path,
-                        contentRoot,
                         report.errors,
-                        descriptor.typeName);
-                    if (mergedObject == null)
+                        contentRoot);
+                    if (entries == null)
                     {
-                        step.note = "merge failed";
-                        report.steps.Add(step);
                         continue;
                     }
 
-                    merged[id] = mergedObject;
-                    step.snapshotJson = mergedObject.ToString(Formatting.Indented);
-                    report.steps.Add(step);
+                    foreach (var token in entries)
+                    {
+                        if (token is not JObject incomingEntry)
+                        {
+                            continue;
+                        }
+
+                        var id = incomingEntry.Value<string>("id") ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(id))
+                        {
+                            continue;
+                        }
+
+                        if (!touchedByPackages.TryGetValue(id, out var packageSet))
+                        {
+                            packageSet = new HashSet<string>(StringComparer.Ordinal);
+                            touchedByPackages[id] = packageSet;
+                        }
+
+                        packageSet.Add(package.packageId);
+
+                        var step = new ContentPatchStep
+                        {
+                            entryType = descriptor.typeName,
+                            entryId = id,
+                            packageId = package.packageId,
+                            file = ToRelativePath(contentRoot, path)
+                        };
+
+                        if (incomingEntry.Value<bool?>("disabled") == true)
+                        {
+                            merged.Remove(id);
+                            step.operation = "disabled";
+                            step.note = "entry removed";
+                            step.snapshotJson = string.Empty;
+                            report.steps.Add(step);
+                            continue;
+                        }
+
+                        var hadExisting = merged.ContainsKey(id);
+                        var hasExtends = !string.IsNullOrWhiteSpace(GetExtendsId(incomingEntry));
+                        step.operation = hasExtends ? "extends" : (hadExisting ? "patch" : "add");
+
+                        var mergedObject = BuildMergedObject(
+                            id,
+                            incomingEntry,
+                            merged,
+                            path,
+                            contentRoot,
+                            report.errors,
+                            descriptor.typeName);
+                        if (mergedObject == null)
+                        {
+                            step.note = "merge failed";
+                            report.steps.Add(step);
+                            continue;
+                        }
+
+                        merged[id] = mergedObject;
+                        step.snapshotJson = mergedObject.ToString(Formatting.Indented);
+                        report.steps.Add(step);
+                    }
                 }
 
-                if (package.packageId.Equals("base", StringComparison.Ordinal))
+                if (packageIndex == 0)
                 {
                     baseSnapshot = merged.ToDictionary(
                         pair => pair.Key,
@@ -652,19 +662,19 @@ namespace CultistTech.Runtime.Content
                 var hasFinal = merged.TryGetValue(id, out var finalToken);
                 if (!hasBase && hasFinal)
                 {
-                    report.diffLines.Add($"{descriptor.typeName}:{id} added by mods");
+                    report.diffLines.Add($"{descriptor.typeName}:{id} added by overlays");
                     continue;
                 }
 
                 if (hasBase && !hasFinal)
                 {
-                    report.diffLines.Add($"{descriptor.typeName}:{id} disabled/removed by mods");
+                    report.diffLines.Add($"{descriptor.typeName}:{id} disabled/removed by overlays");
                     continue;
                 }
 
                 if (hasBase && hasFinal && !JToken.DeepEquals(baseToken, finalToken))
                 {
-                    report.diffLines.Add($"{descriptor.typeName}:{id} changed by mods");
+                    report.diffLines.Add($"{descriptor.typeName}:{id} changed by overlays");
                 }
             }
         }
@@ -710,6 +720,67 @@ namespace CultistTech.Runtime.Content
             return false;
         }
 
+        private static IReadOnlyList<string> EnumeratePackageJsonFiles(PackageDescriptor package)
+        {
+            if (package == null || string.IsNullOrWhiteSpace(package.rootPath) || !Directory.Exists(package.rootPath))
+            {
+                return Array.Empty<string>();
+            }
+
+            // Deterministic within-package file order: alphabetical filename.
+            return Directory
+                .GetFiles(package.rootPath, "*.json", SearchOption.TopDirectoryOnly)
+                .Where(path =>
+                    !Path.GetFileName(path).Equals(ManifestFileName, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static JArray TryGetEntryArrayForMerge(
+            JToken rootToken,
+            string rootFieldName,
+            string expectedFileName,
+            string filePath,
+            ICollection<string> errors,
+            string contentRoot)
+        {
+            var isExpectedFile = Path.GetFileName(filePath)
+                .Equals(expectedFileName, StringComparison.OrdinalIgnoreCase);
+
+            if (rootToken is JArray directArray)
+            {
+                return isExpectedFile ? directArray : null;
+            }
+
+            if (rootToken is not JObject rootObject)
+            {
+                if (isExpectedFile)
+                {
+                    errors.Add($"{ToRelativePath(contentRoot, filePath)}: root JSON must be an object or array.");
+                }
+
+                return null;
+            }
+
+            if (!rootObject.TryGetValue(rootFieldName, StringComparison.Ordinal, out var nestedToken))
+            {
+                if (isExpectedFile)
+                {
+                    errors.Add($"{ToRelativePath(contentRoot, filePath)}: missing array field '{rootFieldName}'.");
+                }
+
+                return null;
+            }
+
+            if (nestedToken is JArray nestedArray)
+            {
+                return nestedArray;
+            }
+
+            errors.Add($"{ToRelativePath(contentRoot, filePath)}: field '{rootFieldName}' must be an array.");
+            return null;
+        }
+
         private static void MergeJsonEntries(
             PackageDescriptor package,
             string fileName,
@@ -720,72 +791,75 @@ namespace CultistTech.Runtime.Content
             string contentRoot,
             string itemName)
         {
-            var path = Path.Combine(package.rootPath, fileName);
-            if (!File.Exists(path))
+            foreach (var path in EnumeratePackageJsonFiles(package))
             {
-                return;
-            }
-
-            var rootToken = ReadJsonTokenOrNull(path, errors, contentRoot);
-            if (rootToken == null)
-            {
-                return;
-            }
-
-            ValidateSchemaVersion(rootToken, path, errors, contentRoot);
-
-            var entries = GetEntryArray(rootToken, rootFieldName, path, errors, contentRoot);
-            if (entries == null)
-            {
-                return;
-            }
-
-            var seenInFile = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var token in entries)
-            {
-                if (token is not JObject incomingEntry)
+                var rootToken = ReadJsonTokenOrNull(path, errors, contentRoot);
+                if (rootToken == null)
                 {
-                    errors.Add(
-                        $"{ToRelativePath(contentRoot, path)} entry '<null>': invalid non-object entry for {itemName}.");
                     continue;
                 }
 
-                var id = incomingEntry.Value<string>("id") ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    errors.Add(
-                        $"{ToRelativePath(contentRoot, path)} entry '<unknown>': missing field 'id' for {itemName}.");
-                    continue;
-                }
+                ValidateSchemaVersion(rootToken, path, errors, contentRoot);
 
-                if (!seenInFile.Add(id))
-                {
-                    errors.Add($"{ToRelativePath(contentRoot, path)} entry '{id}': duplicated id in same file.");
-                    continue;
-                }
-
-                if (incomingEntry.Value<bool?>("disabled") == true)
-                {
-                    merged.Remove(id);
-                    origins.Remove(id);
-                    continue;
-                }
-
-                var mergedObject = BuildMergedObject(
-                    id,
-                    incomingEntry,
-                    merged,
+                var entries = TryGetEntryArrayForMerge(
+                    rootToken,
+                    rootFieldName,
+                    fileName,
                     path,
-                    contentRoot,
                     errors,
-                    itemName);
-                if (mergedObject == null)
+                    contentRoot);
+                if (entries == null)
                 {
                     continue;
                 }
 
-                merged[id] = mergedObject;
-                origins[id] = ToRelativePath(contentRoot, path);
+                var seenInFile = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var token in entries)
+                {
+                    if (token is not JObject incomingEntry)
+                    {
+                        errors.Add(
+                            $"{ToRelativePath(contentRoot, path)} entry '<null>': invalid non-object entry for {itemName}.");
+                        continue;
+                    }
+
+                    var id = incomingEntry.Value<string>("id") ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        errors.Add(
+                            $"{ToRelativePath(contentRoot, path)} entry '<unknown>': missing field 'id' for {itemName}.");
+                        continue;
+                    }
+
+                    if (!seenInFile.Add(id))
+                    {
+                        errors.Add($"{ToRelativePath(contentRoot, path)} entry '{id}': duplicated id in same file.");
+                        continue;
+                    }
+
+                    if (incomingEntry.Value<bool?>("disabled") == true)
+                    {
+                        merged.Remove(id);
+                        origins.Remove(id);
+                        continue;
+                    }
+
+                    var mergedObject = BuildMergedObject(
+                        id,
+                        incomingEntry,
+                        merged,
+                        path,
+                        contentRoot,
+                        errors,
+                        itemName);
+                    if (mergedObject == null)
+                    {
+                        continue;
+                    }
+
+                    merged[id] = mergedObject;
+                    origins[id] = ToRelativePath(contentRoot, path);
+                }
             }
         }
 
@@ -799,33 +873,47 @@ namespace CultistTech.Runtime.Content
             string itemName)
         {
             JObject working;
-            var extendsId = incomingEntry.Value<string>("extends") ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(extendsId))
+            if (merged.TryGetValue(id, out var existingEntry))
             {
-                if (!merged.TryGetValue(extendsId, out var extendsEntry))
-                {
-                    errors.Add(
-                        $"{ToRelativePath(contentRoot, filePath)} entry '{id}': extends target '{extendsId}' not found for {itemName}.");
-                    return null;
-                }
-
-                working = (JObject)extendsEntry.DeepClone();
-            }
-            else if (merged.TryGetValue(id, out var existingEntry))
-            {
-                // Same id now behaves as incremental patch/merge for mod-friendly workflows.
                 working = (JObject)existingEntry.DeepClone();
             }
             else
             {
-                working = new JObject();
+                var extendsId = GetExtendsId(incomingEntry);
+                if (!string.IsNullOrWhiteSpace(extendsId))
+                {
+                    if (!merged.TryGetValue(extendsId, out var extendsEntry))
+                    {
+                        errors.Add(
+                            $"{ToRelativePath(contentRoot, filePath)} entry '{id}': extends target '{extendsId}' not found for {itemName}.");
+                        return null;
+                    }
+
+                    working = (JObject)extendsEntry.DeepClone();
+                }
+                else
+                {
+                    working = new JObject();
+                }
             }
 
             ApplyPatchObject(working, incomingEntry, filePath, contentRoot, errors);
             working["id"] = id;
             working.Remove("extends");
+            working.Remove("$extends");
             working.Remove("disabled");
             return working;
+        }
+
+        private static string GetExtendsId(JObject entry)
+        {
+            var rawExtends = entry?.Value<string>("$extends");
+            if (string.IsNullOrWhiteSpace(rawExtends))
+            {
+                rawExtends = entry?.Value<string>("extends");
+            }
+
+            return rawExtends != null ? rawExtends.Trim() : string.Empty;
         }
 
         private static void ApplyPatchObject(
@@ -835,6 +923,7 @@ namespace CultistTech.Runtime.Content
             string contentRoot,
             ICollection<string> errors)
         {
+            var deferredFieldOperations = new List<(string fieldName, JObject operations)>();
             foreach (var property in patch.Properties())
             {
                 if (IsMetaField(property.Name))
@@ -842,22 +931,59 @@ namespace CultistTech.Runtime.Content
                     continue;
                 }
 
+                if (IsRootOperationField(property.Name))
+                {
+                    continue;
+                }
+
                 if (property.Value is JObject operationObject && IsOperationObject(operationObject))
                 {
-                    ApplyFieldOperations(target, property.Name, operationObject, filePath, contentRoot, errors);
+                    deferredFieldOperations.Add((property.Name, operationObject));
                 }
                 else
                 {
+                    if (property.Name.StartsWith("$", StringComparison.Ordinal))
+                    {
+                        errors.Add(
+                            $"{ToRelativePath(contentRoot, filePath)}: unknown directive '{property.Name}'.");
+                        continue;
+                    }
+
                     target[property.Name] = property.Value?.DeepClone();
                 }
             }
+
+            foreach (var operation in deferredFieldOperations)
+            {
+                ApplyFieldOperations(
+                    target,
+                    operation.fieldName,
+                    operation.operations,
+                    filePath,
+                    contentRoot,
+                    errors);
+            }
+
+            ApplyRootOperationMap(target, patch, "$replace", filePath, contentRoot, errors);
+            ApplyRootOperationMap(target, patch, "$append", filePath, contentRoot, errors);
+            ApplyRootOperationMap(target, patch, "$add", filePath, contentRoot, errors);
+            ApplyRootOperationMap(target, patch, "$remove", filePath, contentRoot, errors);
         }
 
         private static bool IsMetaField(string fieldName)
         {
             return fieldName.Equals("id", StringComparison.Ordinal)
                    || fieldName.Equals("extends", StringComparison.Ordinal)
+                   || fieldName.Equals("$extends", StringComparison.Ordinal)
                    || fieldName.Equals("disabled", StringComparison.Ordinal);
+        }
+
+        private static bool IsRootOperationField(string fieldName)
+        {
+            return fieldName.Equals("$append", StringComparison.Ordinal)
+                   || fieldName.Equals("$add", StringComparison.Ordinal)
+                   || fieldName.Equals("$remove", StringComparison.Ordinal)
+                   || fieldName.Equals("$replace", StringComparison.Ordinal);
         }
 
         private static bool IsOperationObject(JObject value)
@@ -878,7 +1004,8 @@ namespace CultistTech.Runtime.Content
             return operationName.Equals("$append", StringComparison.Ordinal)
                    || operationName.Equals("$prepend", StringComparison.Ordinal)
                    || operationName.Equals("$add", StringComparison.Ordinal)
-                   || operationName.Equals("$remove", StringComparison.Ordinal);
+                   || operationName.Equals("$remove", StringComparison.Ordinal)
+                   || operationName.Equals("$replace", StringComparison.Ordinal);
         }
 
         private static void ApplyFieldOperations(
@@ -889,13 +1016,24 @@ namespace CultistTech.Runtime.Content
             string contentRoot,
             ICollection<string> errors)
         {
+            var hasReplace = operations["$replace"] != null;
+            var hasAdditionalOps = operations["$append"] != null
+                                   || operations["$prepend"] != null
+                                   || operations["$add"] != null
+                                   || operations["$remove"] != null;
+            if (operations["$replace"] != null)
+            {
+                target[fieldName] = operations["$replace"]?.DeepClone();
+            }
+
+            if (hasReplace && !hasAdditionalOps)
+            {
+                return;
+            }
+
             var current = target[fieldName];
-            var hasArrayOnlyOps = operations["$append"] != null || operations["$prepend"] != null;
-            var removeToken = operations["$remove"];
-            var removeLooksLikeObjectKeys = removeToken != null && IsObjectKeyRemoveToken(removeToken);
             var treatAsObject = current is JObject
-                                || operations["$add"] is JObject
-                                || (!hasArrayOnlyOps && removeLooksLikeObjectKeys && current is not JArray);
+                                || operations["$add"] is JObject;
 
             if (treatAsObject)
             {
@@ -904,6 +1042,50 @@ namespace CultistTech.Runtime.Content
             }
 
             ApplyArrayFieldOps(target, fieldName, operations, filePath, contentRoot, errors);
+        }
+
+        private static void ApplyRootOperationMap(
+            JObject target,
+            JObject patch,
+            string operationName,
+            string filePath,
+            string contentRoot,
+            ICollection<string> errors)
+        {
+            if (!patch.TryGetValue(operationName, StringComparison.Ordinal, out var operationToken)
+                || operationToken == null
+                || operationToken.Type == JTokenType.Null)
+            {
+                return;
+            }
+
+            if (operationToken is not JObject operationMap)
+            {
+                errors.Add(
+                    $"{ToRelativePath(contentRoot, filePath)}: '{operationName}' must be a JSON object.");
+                return;
+            }
+
+            foreach (var pair in operationMap.Properties())
+            {
+                if (string.IsNullOrWhiteSpace(pair.Name))
+                {
+                    errors.Add($"{ToRelativePath(contentRoot, filePath)}: '{operationName}' has an empty field name.");
+                    continue;
+                }
+
+                if (operationName.Equals("$replace", StringComparison.Ordinal))
+                {
+                    target[pair.Name] = pair.Value?.DeepClone();
+                    continue;
+                }
+
+                var fieldOps = new JObject
+                {
+                    [operationName] = pair.Value?.DeepClone()
+                };
+                ApplyFieldOperations(target, pair.Name, fieldOps, filePath, contentRoot, errors);
+            }
         }
 
         private static bool IsObjectKeyRemoveToken(JToken token)
@@ -1031,7 +1213,7 @@ namespace CultistTech.Runtime.Content
             {
                 foreach (var value in EnumerateOperationValues(operations["$add"]))
                 {
-                    if (!list.Any(existing => JToken.DeepEquals(existing, value)))
+                    if (!list.Any(existing => AreListEntriesEquivalent(existing, value)))
                     {
                         list.Add(value.DeepClone());
                     }
@@ -1043,7 +1225,7 @@ namespace CultistTech.Runtime.Content
                 var removeValues = EnumerateOperationValues(operations["$remove"]).ToList();
                 for (var index = list.Count - 1; index >= 0; index -= 1)
                 {
-                    if (removeValues.Any(value => JToken.DeepEquals(value, list[index])))
+                    if (removeValues.Any(value => DoesRemoveTokenMatch(value, list[index])))
                     {
                         list.RemoveAt(index);
                     }
@@ -1080,6 +1262,52 @@ namespace CultistTech.Runtime.Content
             }
 
             yield return token;
+        }
+
+        private static bool AreListEntriesEquivalent(JToken left, JToken right)
+        {
+            var leftId = TryGetTokenId(left);
+            var rightId = TryGetTokenId(right);
+            if (!string.IsNullOrWhiteSpace(leftId) && !string.IsNullOrWhiteSpace(rightId))
+            {
+                return leftId.Equals(rightId, StringComparison.Ordinal);
+            }
+
+            return JToken.DeepEquals(left, right);
+        }
+
+        private static bool DoesRemoveTokenMatch(JToken removeToken, JToken existing)
+        {
+            if (removeToken == null)
+            {
+                return false;
+            }
+
+            if (removeToken.Type == JTokenType.String)
+            {
+                var removeId = removeToken.Value<string>() ?? string.Empty;
+                var existingId = TryGetTokenId(existing);
+                if (!string.IsNullOrWhiteSpace(existingId))
+                {
+                    return existingId.Equals(removeId, StringComparison.Ordinal);
+                }
+
+                return existing?.Type == JTokenType.String
+                       && string.Equals(existing.Value<string>(), removeId, StringComparison.Ordinal);
+            }
+
+            return AreListEntriesEquivalent(removeToken, existing);
+        }
+
+        private static string TryGetTokenId(JToken token)
+        {
+            if (token is not JObject tokenObject)
+            {
+                return string.Empty;
+            }
+
+            var id = tokenObject.Value<string>("id");
+            return id != null ? id.Trim() : string.Empty;
         }
 
         private static JToken ReadJsonTokenOrNull(string filePath, ICollection<string> errors, string contentRoot)
@@ -1270,65 +1498,124 @@ namespace CultistTech.Runtime.Content
         }
 
         private static Dictionary<string, SeasonDefinition> LoadSeasons(
+            IReadOnlyList<PackageDescriptor> packages,
             string contentRoot,
             ICollection<string> errors)
         {
-            var filePath = Path.Combine(contentRoot, SeasonsFileName);
-            if (!File.Exists(filePath))
+            var mergedSeasons = new Dictionary<string, JObject>(StringComparer.Ordinal);
+            var seasonOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
+            var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hasAnySource = false;
+
+            void MergeSeasonFile(string filePath)
+            {
+                if (string.IsNullOrWhiteSpace(filePath))
+                {
+                    return;
+                }
+
+                var normalizedPath = Path.GetFullPath(filePath);
+                if (!seenFiles.Add(normalizedPath))
+                {
+                    return;
+                }
+
+                if (!File.Exists(normalizedPath))
+                {
+                    return;
+                }
+
+                hasAnySource = true;
+                var rootToken = ReadJsonTokenOrNull(normalizedPath, errors, contentRoot);
+                if (rootToken == null)
+                {
+                    return;
+                }
+
+                ValidateSchemaVersion(rootToken, normalizedPath, errors, contentRoot);
+                var entries = TryGetEntryArrayForMerge(
+                    rootToken,
+                    "seasons",
+                    SeasonsFileName,
+                    normalizedPath,
+                    errors,
+                    contentRoot);
+                if (entries == null)
+                {
+                    return;
+                }
+
+                var seenInFile = new HashSet<string>(StringComparer.Ordinal);
+                for (var index = 0; index < entries.Count; index += 1)
+                {
+                    if (entries[index] is not JObject seasonObject)
+                    {
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} seasons[{index}]: entry must be an object.");
+                        continue;
+                    }
+
+                    var seasonId = seasonObject.Value<string>("id") ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(seasonId))
+                    {
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} seasons[{index}]: missing field 'id'.");
+                        continue;
+                    }
+
+                    if (!seenInFile.Add(seasonId))
+                    {
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} seasons[{index}]: duplicated id '{seasonId}' in same file.");
+                        continue;
+                    }
+
+                    if (seasonObject.Value<bool?>("disabled") == true)
+                    {
+                        mergedSeasons.Remove(seasonId);
+                        seasonOrigins.Remove(seasonId);
+                        continue;
+                    }
+
+                    var mergedObject = BuildMergedObject(
+                        seasonId,
+                        seasonObject,
+                        mergedSeasons,
+                        normalizedPath,
+                        contentRoot,
+                        errors,
+                        "season");
+                    if (mergedObject == null)
+                    {
+                        continue;
+                    }
+
+                    mergedSeasons[seasonId] = mergedObject;
+                    seasonOrigins[seasonId] = ToRelativePath(contentRoot, normalizedPath);
+                }
+            }
+
+            // Backward compatibility for existing projects: keep root-level seasons.json support.
+            MergeSeasonFile(Path.Combine(contentRoot, SeasonsFileName));
+            foreach (var package in packages ?? Array.Empty<PackageDescriptor>())
+            {
+                foreach (var jsonFile in EnumeratePackageJsonFiles(package))
+                {
+                    MergeSeasonFile(jsonFile);
+                }
+            }
+
+            if (!hasAnySource)
             {
                 errors.Add($"Missing required content file: {SeasonsFileName}");
                 return new Dictionary<string, SeasonDefinition>(StringComparer.Ordinal);
             }
 
-            var rootToken = ReadJsonTokenOrNull(filePath, errors, contentRoot);
-            if (rootToken == null)
+            var seasonsById = DeserializeMergedEntries<SeasonDefinition>(
+                mergedSeasons,
+                seasonOrigins,
+                SeasonsFileName,
+                errors);
+            foreach (var season in seasonsById.Values)
             {
-                return new Dictionary<string, SeasonDefinition>(StringComparer.Ordinal);
-            }
-
-            ValidateSchemaVersion(rootToken, filePath, errors, contentRoot);
-            var entries = GetEntryArray(rootToken, "seasons", filePath, errors, contentRoot);
-            if (entries == null)
-            {
-                return new Dictionary<string, SeasonDefinition>(StringComparer.Ordinal);
-            }
-
-            var seasonsById = new Dictionary<string, SeasonDefinition>(StringComparer.Ordinal);
-            for (var index = 0; index < entries.Count; index += 1)
-            {
-                var item = entries[index];
-                if (item is not JObject seasonObject)
-                {
-                    errors.Add($"{ToRelativePath(contentRoot, filePath)} seasons[{index}]: entry must be an object.");
-                    continue;
-                }
-
-                SeasonDefinition season;
-                try
-                {
-                    season = seasonObject.ToObject<SeasonDefinition>();
-                }
-                catch (Exception exception)
-                {
-                    errors.Add($"{ToRelativePath(contentRoot, filePath)} seasons[{index}]: {exception.Message}");
-                    continue;
-                }
-
-                if (season == null || string.IsNullOrWhiteSpace(season.id))
-                {
-                    errors.Add($"{ToRelativePath(contentRoot, filePath)} seasons[{index}]: missing field 'id'.");
-                    continue;
-                }
-
                 ApplySeasonDefaults(season);
-
-                if (seasonsById.ContainsKey(season.id))
-                {
-                    errors.Add($"{ToRelativePath(contentRoot, filePath)} seasons[{index}]: duplicated id '{season.id}'.");
-                    continue;
-                }
-
-                seasonsById[season.id] = season;
             }
 
             return seasonsById;
@@ -1364,24 +1651,42 @@ namespace CultistTech.Runtime.Content
             influenceGroupById = new Dictionary<string, string>(StringComparer.Ordinal);
             var mergedGroups = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var groupOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
+            var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var hasAnySource = false;
             void MergeInfluenceFile(string filePath)
             {
-                if (!File.Exists(filePath))
+                if (string.IsNullOrWhiteSpace(filePath))
+                {
+                    return;
+                }
+
+                var normalizedPath = Path.GetFullPath(filePath);
+                if (!seenFiles.Add(normalizedPath))
+                {
+                    return;
+                }
+
+                if (!File.Exists(normalizedPath))
                 {
                     return;
                 }
 
                 hasAnySource = true;
-                var rootToken = ReadJsonTokenOrNull(filePath, errors, contentRoot);
+                var rootToken = ReadJsonTokenOrNull(normalizedPath, errors, contentRoot);
                 if (rootToken == null)
                 {
                     return;
                 }
 
-                ValidateSchemaVersion(rootToken, filePath, errors, contentRoot);
-                var entries = GetEntryArray(rootToken, "influences", filePath, errors, contentRoot);
+                ValidateSchemaVersion(rootToken, normalizedPath, errors, contentRoot);
+                var entries = TryGetEntryArrayForMerge(
+                    rootToken,
+                    "influences",
+                    InfluencesFileName,
+                    normalizedPath,
+                    errors,
+                    contentRoot);
                 if (entries == null)
                 {
                     return;
@@ -1392,20 +1697,20 @@ namespace CultistTech.Runtime.Content
                 {
                     if (entries[index] is not JObject incomingGroup)
                     {
-                        errors.Add($"{ToRelativePath(contentRoot, filePath)} influences[{index}]: entry must be an object.");
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} influences[{index}]: entry must be an object.");
                         continue;
                     }
 
                     var groupId = (incomingGroup.Value<string>("group") ?? string.Empty).Trim();
                     if (string.IsNullOrWhiteSpace(groupId))
                     {
-                        errors.Add($"{ToRelativePath(contentRoot, filePath)} influences[{index}]: missing field 'group'.");
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} influences[{index}]: missing field 'group'.");
                         continue;
                     }
 
                     if (!seenInFile.Add(groupId))
                     {
-                        errors.Add($"{ToRelativePath(contentRoot, filePath)} influences[{index}]: duplicated group '{groupId}' in same file.");
+                        errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} influences[{index}]: duplicated group '{groupId}' in same file.");
                         continue;
                     }
 
@@ -1422,7 +1727,7 @@ namespace CultistTech.Runtime.Content
                         groupId,
                         entryWithSyntheticId,
                         mergedGroups,
-                        filePath,
+                        normalizedPath,
                         contentRoot,
                         errors,
                         "influence group");
@@ -1434,14 +1739,17 @@ namespace CultistTech.Runtime.Content
                     mergedObject.Remove("id");
                     mergedObject["group"] = groupId;
                     mergedGroups[groupId] = mergedObject;
-                    groupOrigins[groupId] = ToRelativePath(contentRoot, filePath);
+                    groupOrigins[groupId] = ToRelativePath(contentRoot, normalizedPath);
                 }
             }
 
             MergeInfluenceFile(Path.Combine(contentRoot, InfluencesFileName));
             foreach (var package in packages ?? Array.Empty<PackageDescriptor>())
             {
-                MergeInfluenceFile(Path.Combine(package.rootPath, InfluencesFileName));
+                foreach (var jsonFile in EnumeratePackageJsonFiles(package))
+                {
+                    MergeInfluenceFile(jsonFile);
+                }
             }
 
             if (!hasAnySource)

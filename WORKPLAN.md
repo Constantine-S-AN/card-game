@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/t24-reset-idempotency`
+- 当前分支: `codex/t22-content-layer`
 - 最近提交: `5ae929a`
-- 最近一次绿色检查: `2026-02-27 12:04:09 CST`
-- 当前 NEXT（唯一）：**T22**
-- 看板统计：DONE `23` / TODO `1`
-- 面板更新时间: `2026-02-27 12:04:09 CST`
+- 最近一次绿色检查: `2026-02-27 12:21:33 CST`
+- 当前 NEXT（唯一）：**—**
+- 看板统计：DONE `24` / TODO `0`
+- 面板更新时间: `2026-02-27 12:21:33 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 118/118 passed (editmode_results_t24.xml) |
+| EditMode tests | ✅ | 126/126 passed (editmode_results_t22.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t24.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -50,12 +50,8 @@
    - deterministic drain（dueTick asc, key asc）
    - induces → next-tick RunRecipe 已迁移
 
-### ❗ 当前核心缺口（阻断“发布质量”）
-1) **Challenge UI 成功率展示缺失（P3）**
-   - 当前仅有数据与逻辑，Preview 面板仍未可视化成功率
-
-> 其余重要但不阻塞的：
-> core/mod/patch layer 缺失（P3）；Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
+### ✅ 当前核心缺口
+- 审查列出的阻断项已闭合（T14 / T15 / T21 / T22 / T23 / T24 均完成）。
 ---
 
 ## 1) 迭代节奏规则（强制）
@@ -95,7 +91,7 @@
 | T19 | DONE | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | enqueue 前节流检查 + SaveData 持久化 throttle 状态 |
 | T20 | DONE | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | SaveData 持久化 countdown + InfluenceMergeSystem ApplySaveState |
 | T21 | DONE | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | `StationView.BuildLegacyPreviewText` 显示 `Success: XX%`（调用 `BuildChallengeSuccessPreviewText`） |
-| T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
+| T22 | DONE | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | `ContentLoader` 新增 core/base->mods->patches 分层与 `$extends/$append/$add/$remove/$replace` |
 | T23 | DONE | P3 | M2 | Season Copy 完整测试覆盖 | Codex | `SeasonCopyEditModeTests`：copy 可消耗、original 不可消耗、save/load + determinism |
 | T24 | DONE | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | `TableRoot.ResetToInitialState()` + HUD `ResetButton`，跨系统状态清理与幂等测试 |
 
@@ -254,6 +250,36 @@ cd ~/Desktop/project/card
 - 显示位置：`Assets/Scripts/Runtime/UI/StationView.cs` 的 `BuildLegacyPreviewText(...)`（同一 preview 文本块内新增一行）。
 - 格式：`Success: XX%`，百分比来自 `RecipePreviewResult.challengeSuccessRate`，按 `Mathf.RoundToInt(rate * 100f)` 四舍五入。
 - 规则：仅当匹配 recipe 含 `challenges` 时显示；无 challenge 时不显示该行。
+
+# ✅ T22：core/mod/patch layer（内容分层加载）
+**Status**: DONE（P3）  
+**Priority**: P3  
+**Milestone**: M4–M5  
+**Owner**: Codex
+
+## Conventions + Determinism
+- 目录约定：
+  - `Assets/StreamingAssets/content/base/*.json`（core）
+  - `Assets/StreamingAssets/content/mods/<modId>/*.json`
+  - `Assets/StreamingAssets/content/patches/<patchId>/*.json`
+- 包加载顺序（确定性）：`base` → `mods`（`modId` 字典序）→ `patches`（`patchId` 字典序）
+- 包内文件顺序（确定性）：`*.json` 按文件名字典序加载（忽略 `manifest.json`）
+
+## Supported Ops
+- 条目级：`id`（必填），`$extends`（兼容旧字段 `extends`）
+- 字段级：`$append` / `$add` / `$remove` / `$replace`（并保留旧语法 `field: { \"$add\": ... }` 兼容）
+- 语义：
+  - 目标 id 已存在：在现有条目上按顺序应用 patch
+  - 目标 id 不存在且 `$extends` 存在：克隆 base 后应用 patch
+  - 目标 id 不存在且无 `$extends`：按新条目处理（后续由内容校验保证必填字段）
+  - 列表 `$add`：对象优先按 `id` 去重；无 `id` 时按值去重
+  - 列表 `$remove`：支持按对象 `id` 或按精确值移除
+
+## Implementation Note
+- 入口：`Assets/Scripts/Runtime/Content/ContentLoader.cs`
+  - 新增 `LoadFromPath(string contentRoot)`（`LoadFromStreamingAssets()` 调用该入口）
+  - `DiscoverPackages(...)` 固化分层顺序
+  - seasons/influences 也接入分层文件扫描（保留 root 文件回退兼容）
 
 # ✅ T23：Season Copy 完整测试覆盖
 **Status**: DONE（P3）  
