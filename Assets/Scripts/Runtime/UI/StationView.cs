@@ -2084,6 +2084,7 @@ namespace CultistTech.Runtime.UI
             var outputText = BuildOutputSummary(preview);
             var recipeLabel = preview.bestMatchRecipeId;
             var hasChallenges = false;
+            RecipeDefinition matchedRecipe = null;
             if (_tableRoot.Content.TryGetRecipe(preview.bestMatchRecipeId, out var recipe))
             {
                 if (!string.IsNullOrWhiteSpace(recipe.label))
@@ -2091,20 +2092,33 @@ namespace CultistTech.Runtime.UI
                     recipeLabel = $"{recipe.label} ({recipe.id})";
                 }
 
+                matchedRecipe = recipe;
                 hasChallenges = recipe.challenges != null && recipe.challenges.Count > 0;
             }
 
             var challengeSuccessText = BuildChallengeSuccessPreviewText(hasChallenges, preview.challengeSuccessRate);
-            var challengeLine = string.IsNullOrWhiteSpace(challengeSuccessText)
-                ? string.Empty
-                : $"\n{challengeSuccessText}";
             var hints = preview.hints != null && preview.hints.Count > 0
                 ? $"\n{string.Join(" | ", preview.hints)}"
                 : string.Empty;
+
+            if (hasChallenges && matchedRecipe != null)
+            {
+                var successOutputs = matchedRecipe.successOutputs != null && matchedRecipe.successOutputs.Count > 0
+                    ? matchedRecipe.successOutputs
+                    : matchedRecipe.outputs;
+                var failureOutputs = matchedRecipe.failureOutputs ?? new List<OutputEntry>();
+                var successSection = BuildOutputSummary(successOutputs);
+                var failureSection = BuildOutputSummary(failureOutputs);
+                var successLine = string.IsNullOrWhiteSpace(challengeSuccessText)
+                    ? string.Empty
+                    : $"<b>{challengeSuccessText}</b>\n";
+                return $"将触发：{recipeLabel}\n{successLine}Success Outputs:\n{successSection}\nFailure Outputs:\n{failureSection}{hints}";
+            }
+
             var outputHeading = preview.predictedOutputs != null && preview.predictedOutputs.Count > 1
                 ? "可能产出（按权重单选）"
                 : "预计产出";
-            return $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{challengeLine}{hints}";
+            return $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{hints}";
         }
 
         public static string BuildChallengeSuccessPreviewText(bool hasChallenges, float challengeSuccessRate)
@@ -2305,6 +2319,51 @@ namespace CultistTech.Runtime.UI
             }
 
             return string.Join(" | ", parts);
+        }
+
+        private string BuildOutputSummary(IReadOnlyList<OutputEntry> outputs)
+        {
+            if (outputs == null || outputs.Count == 0)
+            {
+                return "None";
+            }
+
+            var candidates = outputs.Where(item => item != null).ToList();
+            if (candidates.Count == 0)
+            {
+                return "None";
+            }
+
+            var positiveWeights = candidates.Where(item => item.weight > 0).ToList();
+            var totalWeight = positiveWeights.Sum(item => item.weight);
+            var showProbability = candidates.Count > 1 && totalWeight > 0;
+
+            var parts = new List<string>(candidates.Count);
+            foreach (var output in candidates)
+            {
+                var label = output.id;
+                if (_tableRoot.Content.TryGetCard(output.id, out var definition))
+                {
+                    label = definition.label;
+                }
+
+                var minCount = Mathf.Max(1, output.min);
+                var maxCount = Mathf.Max(minCount, output.max);
+                var range = minCount == maxCount
+                    ? $"x{minCount}"
+                    : $"x{minCount}-{maxCount}";
+                var destination = string.IsNullOrWhiteSpace(output.spawnAt) ? "stationOutput" : output.spawnAt;
+                var probability = string.Empty;
+                if (showProbability && output.weight > 0)
+                {
+                    var ratio = output.weight * 100f / totalWeight;
+                    probability = $" ~{ratio:0.#}%";
+                }
+
+                parts.Add($"- {label} {range}{probability} @{destination}");
+            }
+
+            return string.Join("\n", parts);
         }
 
         private List<RecipeInputSlot> GatherSlotInputs()
