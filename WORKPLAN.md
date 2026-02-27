@@ -43,7 +43,7 @@
 
 - 当前 Milestone: **M7**
 - 当前分支: `codex/m8-t28-hud-speed-pause`
-- 最近提交: `f0110e9`
+- 最近提交: `415c528`
 - 最近一次绿色检查: `2026-02-27 22:41Z`（T28 EditMode + PlayMode 全绿）
 - 当前 NEXT（唯一）：**T30**
 - 看板统计：DONE `30` / TODO `3`（T30, T31, T33）
