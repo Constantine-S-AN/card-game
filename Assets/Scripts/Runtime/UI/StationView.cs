@@ -1394,24 +1394,45 @@ namespace CultistTech.Runtime.UI
         {
             if (_tableRoot == null
                 || _runningSituation == null
-                || result?.inducedRecipeIds == null
-                || result.inducedRecipeIds.Count == 0)
+                || result == null)
+            {
+                return;
+            }
+
+            var inducedEntries = BuildInducedEntries(result);
+            if (inducedEntries.Count == 0)
             {
                 return;
             }
 
             var dueTick = _tableRoot.CurrentSimulationTick + 1;
             var stageKey = $"{_runningSituation.runningPhase}:{_runningSituation.ticksDone}:{_runningSituation.phaseTicksDone}";
-            for (var index = 0; index < result.inducedRecipeIds.Count; index += 1)
+            for (var index = 0; index < inducedEntries.Count; index += 1)
             {
-                var inducedRecipeId = result.inducedRecipeIds[index];
+                var inducedEntry = inducedEntries[index];
+                var inducedRecipeId = inducedEntry.recipeId;
                 if (string.IsNullOrWhiteSpace(inducedRecipeId))
                 {
                     continue;
                 }
 
+                var induceDefinition = ResolveInduceDefinitionForThrottle(
+                    sourceRecipeId,
+                    inducedRecipeId,
+                    inducedEntry.induceIndex);
+                if (!_tableRoot.TryConsumeInduceThrottle(
+                        induceDefinition,
+                        sourceRecipeId,
+                        inducedRecipeId,
+                        inducedEntry.induceIndex,
+                        inducedEntry.sourceInstanceId,
+                        _runningSituation.situationId))
+                {
+                    continue;
+                }
+
                 var eventKey =
-                    $"RunRecipe|station:{stationId}|verb:{verbId}|source:{sourceRecipeId}|target:{inducedRecipeId}|situation:{_runningSituation.situationId}|stage:{stageKey}|due:{dueTick}|index:{index}";
+                    $"RunRecipe|station:{stationId}|verb:{verbId}|source:{sourceRecipeId}|target:{inducedRecipeId}|induce:{inducedEntry.induceIndex}|sourceCard:{inducedEntry.sourceInstanceId}|situation:{_runningSituation.situationId}|stage:{stageKey}|due:{dueTick}|index:{index}";
                 _tableRoot.EnqueueRunRecipeEvent(
                     eventKey,
                     dueTick,
@@ -1422,6 +1443,73 @@ namespace CultistTech.Runtime.UI
                     _runningSituation.situationId,
                     stageKey);
             }
+        }
+
+        private static List<RecipeResult.InducedRecipeEntry> BuildInducedEntries(RecipeResult result)
+        {
+            if (result == null)
+            {
+                return new List<RecipeResult.InducedRecipeEntry>();
+            }
+
+            if (result.inducedRecipes != null && result.inducedRecipes.Count > 0)
+            {
+                return result.inducedRecipes
+                    .Where(entry => entry != null)
+                    .Select(entry => new RecipeResult.InducedRecipeEntry
+                    {
+                        recipeId = entry.recipeId ?? string.Empty,
+                        sourceInstanceId = entry.sourceInstanceId ?? string.Empty,
+                        induceIndex = entry.induceIndex
+                    })
+                    .ToList();
+            }
+
+            return (result.inducedRecipeIds ?? new List<string>())
+                .Select(recipeId => new RecipeResult.InducedRecipeEntry
+                {
+                    recipeId = recipeId ?? string.Empty,
+                    sourceInstanceId = string.Empty,
+                    induceIndex = -1
+                })
+                .ToList();
+        }
+
+        private RecipeInduceDefinition ResolveInduceDefinitionForThrottle(
+            string sourceRecipeId,
+            string targetRecipeId,
+            int induceIndex)
+        {
+            if (_tableRoot == null
+                || _tableRoot.Content == null
+                || string.IsNullOrWhiteSpace(sourceRecipeId)
+                || !_tableRoot.Content.TryGetRecipe(sourceRecipeId, out var sourceRecipe)
+                || sourceRecipe == null)
+            {
+                return null;
+            }
+
+            var induces = sourceRecipe.induces ?? new List<RecipeInduceDefinition>();
+            if (induceIndex >= 0 && induceIndex < induces.Count)
+            {
+                var indexed = induces[induceIndex];
+                if (indexed != null
+                    && string.Equals(indexed.recipeId, targetRecipeId, StringComparison.Ordinal))
+                {
+                    return indexed;
+                }
+            }
+
+            for (var index = 0; index < induces.Count; index += 1)
+            {
+                var induce = induces[index];
+                if (induce != null && string.Equals(induce.recipeId, targetRecipeId, StringComparison.Ordinal))
+                {
+                    return induce;
+                }
+            }
+
+            return null;
         }
 
         private void BeginLegacyRecipeLeg(string recipeId)

@@ -81,6 +81,8 @@ namespace CultistTech.Runtime.Model
         public int eventQueueTick;
         public List<PendingEvent> pendingEvents = new();
         public List<string> executedEventKeys = new();
+        public Dictionary<string, int> induceGlobalCountsByKey = new();
+        public Dictionary<string, float> induceCooldownUntilByKey = new();
         public string runState = RunState.SelectingLegacy.ToString();
         public string currentLegacyId = string.Empty;
         public string currentEndingId = string.Empty;

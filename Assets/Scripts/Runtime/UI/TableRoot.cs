@@ -77,6 +77,7 @@ namespace CultistTech.Runtime.UI
         private readonly SimulationTickScheduler _tickScheduler = new();
         private readonly GreedyCaptureSystem _greedyCaptureSystem = new();
         private readonly PendingEventQueue _pendingEventQueue = new();
+        private readonly InduceThrottleState _induceThrottleState = new();
 
         private ContentDatabase _content;
         private TableSystem _tableSystem;
@@ -1108,6 +1109,7 @@ namespace CultistTech.Runtime.UI
             EnsureEventInfrastructure();
             _simulationTick = 0;
             _pendingEventQueue.ImportState(Array.Empty<PendingEvent>(), Array.Empty<string>());
+            _induceThrottleState.Clear();
             _seededRng ??= new SeededRng(Environment.TickCount);
             _timeControl ??= new TimeControlSystem();
             _progressionSystem = new ProgressionSystem(_content, _eventBus);
@@ -1158,6 +1160,8 @@ namespace CultistTech.Runtime.UI
                 () => CurrentSimulationTick,
                 () => _pendingEventQueue.ExportPendingEvents(),
                 () => _pendingEventQueue.ExportExecutedKeys(),
+                () => _induceThrottleState.ExportGlobalCountsByKey(),
+                () => _induceThrottleState.ExportCooldownUntilByKey(),
                 () => _runLoopSystem != null ? _runLoopSystem.CreateSaveState() : new RunLoopSave());
 
             _tableSystem.CardSpawned += HandleCardSpawned;
@@ -1502,6 +1506,24 @@ namespace CultistTech.Runtime.UI
             });
         }
 
+        public bool TryConsumeInduceThrottle(
+            RecipeInduceDefinition induceDefinition,
+            string sourceRecipeId,
+            string targetRecipeId,
+            int induceIndex,
+            string sourceInstanceId,
+            string sourceSituationId)
+        {
+            return _induceThrottleState.TryConsume(
+                induceDefinition,
+                sourceRecipeId,
+                targetRecipeId,
+                induceIndex,
+                sourceInstanceId,
+                sourceSituationId,
+                _worldElapsedSec);
+        }
+
         private bool ExecutePendingEvent(PendingEvent pendingEvent)
         {
             if (pendingEvent == null || string.IsNullOrWhiteSpace(pendingEvent.type))
@@ -1643,6 +1665,7 @@ namespace CultistTech.Runtime.UI
                 _worldElapsedSec = Mathf.Max(0f, payload != null ? payload.worldElapsedSec : 0f);
                 _simulationTick = Mathf.Max(0, payload != null ? payload.eventQueueTick : 0);
                 _pendingEventQueue.ImportState(payload?.pendingEvents, payload?.executedEventKeys);
+                _induceThrottleState.ImportState(payload?.induceGlobalCountsByKey, payload?.induceCooldownUntilByKey);
                 _worldLoopSystem?.ApplySaveState(payload?.worldState);
                 _worldCycleCount = Mathf.Max(0, payload?.worldState != null ? payload.worldState.cycleCount : _worldCycleCount);
                 _deckManager?.ImportState(payload?.decks);
@@ -2685,6 +2708,7 @@ namespace CultistTech.Runtime.UI
             _tableSystem?.ClearAll();
             _progressionSystem?.ApplySavePayload(new ProgressionSave());
             _pendingEventQueue.ImportState(Array.Empty<PendingEvent>(), Array.Empty<string>());
+            _induceThrottleState.Clear();
             _simulationTick = 0;
             _worldElapsedSec = 0f;
             _worldLoopSystem?.ApplySaveState(new WorldState());

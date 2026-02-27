@@ -2045,6 +2045,20 @@ namespace CultistTech.Runtime.Content
                     }
 
                     induce.chance = Mathf.Clamp01(induce.chance);
+
+                    if (induce.cooldownSec < 0f)
+                    {
+                        errors.Add($"{recipePath}: induces[{induceIndex}].cooldownSec must be >= 0.");
+                    }
+
+                    induce.cooldownSec = Mathf.Max(0f, induce.cooldownSec);
+
+                    if (induce.globalCapPerRun < 0)
+                    {
+                        errors.Add($"{recipePath}: induces[{induceIndex}].globalCapPerRun must be >= 0.");
+                    }
+
+                    induce.globalCapPerRun = Mathf.Max(0, induce.globalCapPerRun);
                 }
 
                 recipe.challenges ??= new List<ChallengeDefinition>();

@@ -1,0 +1,468 @@
+{
+  "recipes": [
+    {
+      "id": "study_pressure_frontier",
+      "verbId": "study",
+      "label": "Frontier Under Pressure",
+      "priority": 245,
+      "requiresTagsAll": ["book", "tool", "season"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "pressure": 1, "insight": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["note"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "stress", "weight": 70, "min": 1, "max": 1 },
+        { "id": "progress", "weight": 30, "min": 1, "max": 1 }
+      ],
+      "message": "The season squeezes every line into urgency."
+    },
+    {
+      "id": "study_calm_window",
+      "verbId": "study",
+      "label": "Calm Reading Window",
+      "priority": 240,
+      "requiresTagsAll": ["book", "tool", "season"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "calm": 1, "insight": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["note"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "lore", "weight": 65, "min": 1, "max": 1 },
+        { "id": "idea", "weight": 35, "min": 1, "max": 1 }
+      ],
+      "message": "A quiet interval lets details settle into form."
+    },
+    {
+      "id": "study_note_pen_progress",
+      "verbId": "study",
+      "label": "Sharpened Notes",
+      "priority": 220,
+      "requiresTagsAll": ["book", "tool", "resource"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "insight": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["note"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "progress", "weight": 85, "min": 1, "max": 2 },
+        { "id": "lore", "weight": 15, "min": 1, "max": 1 }
+      ],
+      "message": "The note yields a clean step forward."
+    },
+    {
+      "id": "study_lore_pen_refine",
+      "verbId": "study",
+      "label": "Refine Fragments",
+      "priority": 210,
+      "requiresTagsAll": ["book", "lore", "tool"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "insight": 2 },
+      "challenges": [
+        { "aspectKey": "insight", "difficulty": 5 }
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "progress", "weight": 70, "min": 1, "max": 1 },
+        { "id": "idea", "weight": 30, "min": 1, "max": 1 }
+      ],
+      "successOutputs": [
+        { "id": "lore", "weight": 100, "min": 2, "max": 2 }
+      ],
+      "failureOutputs": [
+        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "The fragments connect into a practical pattern."
+    },
+    {
+      "id": "study_note_alone_glimmer",
+      "verbId": "study",
+      "label": "Isolated Glimmer",
+      "priority": 190,
+      "requiresTagsAll": ["book", "resource"],
+      "forbidsTagsAny": ["tool"],
+      "minAspects": { "insight": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["note"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "idea", "weight": 65, "min": 1, "max": 1 },
+        { "id": "lore", "weight": 35, "min": 1, "max": 1 }
+      ],
+      "message": "A quick thought appears at the page edge."
+    },
+    {
+      "id": "study_lore_alone_memory",
+      "verbId": "study",
+      "label": "Thin Memory",
+      "priority": 180,
+      "requiresTagsAll": ["book", "lore"],
+      "forbidsTagsAny": ["tool"],
+      "minAspects": { "insight": 2 },
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "idea", "weight": 40, "min": 1, "max": 1 },
+        { "id": "faded_idea", "weight": 60, "min": 1, "max": 1 }
+      ],
+      "message": "The memory is useful, but thin."
+    },
+    {
+      "id": "study_tool_only_idle",
+      "verbId": "study",
+      "label": "Idle Scribble",
+      "priority": 170,
+      "requiresTagsAll": ["tool"],
+      "forbidsTagsAny": ["book"],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "faded_idea", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "Without a subject, the pen traces only scraps."
+    },
+    {
+      "id": "recipe_study_basic",
+      "verbId": "study",
+      "label": "Seasonal Baseline Study",
+      "priority": 165,
+      "requiresTagsAll": ["book", "season"],
+      "forbidsTagsAny": ["tool"],
+      "minAspects": {},
+      "challenges": [
+        { "aspectKey": "insight", "difficulty": 3 }
+      ],
+      "linked": ["recipe_study_followup"],
+      "alts": [
+        {
+          "id": "recipe_study_pressure",
+          "chance": 0.5,
+          "seek": true,
+          "requiresTagsAll": ["pressure"]
+        }
+      ],
+      "mutations": [
+        {
+          "target": "inputs",
+          "delta": { "fatigue": 1 }
+        }
+      ],
+      "xtriggers": [
+        {
+          "target": "inputs",
+          "ifAspectsAtLeast": { "fatigue": 3 },
+          "transformTo": "trouble"
+        }
+      ],
+      "induces": [
+        {
+          "target": "inputs",
+          "recipeId": "study_subject_generic",
+          "chance": 0.25,
+          "globalCapPerRun": 1
+        }
+      ],
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "lore", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "successOutputs": [
+        { "id": "lore", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "failureOutputs": [
+        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "You draft a clean baseline before deeper synthesis."
+    },
+    {
+      "id": "study_subject_generic",
+      "verbId": "study",
+      "label": "Subject Pass",
+      "priority": 160,
+      "requiresTagsAll": ["book"],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "lore", "weight": 70, "min": 1, "max": 1 },
+        { "id": "faded_idea", "weight": 30, "min": 1, "max": 1 }
+      ],
+      "message": "You gather a few stable facts."
+    },
+    {
+      "id": "recipe_study_followup",
+      "verbId": "study",
+      "label": "Study Followup Pass",
+      "priority": 150,
+      "requiresTagsAll": ["fsm_followup"],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "idea", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "The second pass locks the lesson in place."
+    },
+    {
+      "id": "recipe_study_pressure",
+      "verbId": "study",
+      "label": "Pressure Seizure Study",
+      "priority": 149,
+      "requiresTagsAll": ["fsm_pressure"],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "stress", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "Pressure hijacks the study and leaves only strain."
+    },
+    {
+      "id": "study_residue_cycle",
+      "verbId": "study",
+      "label": "Residue Cycle",
+      "priority": 120,
+      "requiresTagsAll": ["residue"],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": ["residue"],
+        "byId": [],
+        "keepRest": true
+      },
+      "induces": [
+        {
+          "target": "inputs",
+          "recipeId": "study_subject_generic",
+          "chance": 1.0,
+          "cooldownSec": 10
+        }
+      ],
+      "outputs": [
+        { "id": "idea", "weight": 20, "min": 1, "max": 1 },
+        { "id": "faded_idea", "weight": 80, "min": 1, "max": 1 }
+      ],
+      "message": "Most remnants stay dim."
+    },
+    {
+      "id": "study_fallback",
+      "verbId": "study",
+      "label": "Study Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "faded_idea", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "Nothing lines up; only a weak trace remains."
+    },
+    {
+      "id": "work_coin_pen_profit",
+      "verbId": "work",
+      "label": "Coin Optimization",
+      "priority": 220,
+      "requiresTagsAll": ["resource", "money", "tool"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "wealth": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["coin"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "coin", "weight": 82, "min": 2, "max": 2 },
+        { "id": "stress", "weight": 18, "min": 1, "max": 1 }
+      ],
+      "message": "You turn one coin into a better result, sometimes at a cost."
+    },
+    {
+      "id": "work_note_pen_contract",
+      "verbId": "work",
+      "label": "Draft Contract",
+      "priority": 210,
+      "requiresTagsAll": ["resource", "paper", "tool"],
+      "forbidsTagsAny": ["hazard"],
+      "minAspects": { "insight": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": ["note"],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "coin", "weight": 72, "min": 1, "max": 2 },
+        { "id": "stress", "weight": 28, "min": 1, "max": 1 }
+      ],
+      "message": "Paperwork pays, but the pace bites back."
+    },
+    {
+      "id": "work_coin_only_small",
+      "verbId": "work",
+      "label": "Slow Exchange",
+      "priority": 190,
+      "requiresTagsAll": ["resource", "money"],
+      "forbidsTagsAny": ["tool"],
+      "minAspects": { "wealth": 1 },
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "coin", "weight": 55, "min": 1, "max": 1 },
+        { "id": "fatigue", "weight": 45, "min": 1, "max": 1 }
+      ],
+      "message": "Slow trade keeps the lights on."
+    },
+    {
+      "id": "work_resource_only_push",
+      "verbId": "work",
+      "label": "Hard Push",
+      "priority": 180,
+      "requiresTagsAll": ["resource"],
+      "forbidsTagsAny": ["tool"],
+      "minAspects": {},
+      "consume": {
+        "byTag": ["resource"],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "fatigue", "weight": 60, "min": 1, "max": 1 },
+        { "id": "coin", "weight": 40, "min": 1, "max": 1 }
+      ],
+      "message": "You force an output with brute effort."
+    },
+    {
+      "id": "work_tool_only_prep",
+      "verbId": "work",
+      "label": "Empty Prep",
+      "priority": 170,
+      "requiresTagsAll": ["tool"],
+      "forbidsTagsAny": ["resource"],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "Preparation without input drains you."
+    },
+    {
+      "id": "work_pressure_rebound",
+      "verbId": "work",
+      "label": "Pressure Rebound",
+      "priority": 165,
+      "requiresTagsAll": ["pressure", "tool"],
+      "forbidsTagsAny": [],
+      "minAspects": { "pressure": 1 },
+      "consume": {
+        "byTag": ["pressure"],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "trouble", "weight": 45, "min": 1, "max": 1 },
+        { "id": "coin", "weight": 55, "min": 1, "max": 1 }
+      ],
+      "message": "Working through pressure can backfire."
+    },
+    {
+      "id": "work_generic_steady",
+      "verbId": "work",
+      "label": "Steady Shift",
+      "priority": 120,
+      "requiresTagsAll": ["resource"],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "coin", "weight": 65, "min": 1, "max": 1 },
+        { "id": "fatigue", "weight": 35, "min": 1, "max": 1 }
+      ],
+      "message": "Steady effort yields a modest return."
+    },
+    {
+      "id": "work_fallback",
+      "verbId": "work",
+      "label": "Work Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [
+        { "id": "fatigue", "weight": 100, "min": 1, "max": 1 }
+      ],
+      "message": "Unfocused labor only creates fatigue."
+    },
+    {
+      "id": "investigation_fallback",
+      "verbId": "investigation",
+      "label": "Investigation Fallback",
+      "priority": 1,
+      "requiresTagsAll": [],
+      "forbidsTagsAny": [],
+      "minAspects": {},
+      "consume": {
+        "byTag": [],
+        "byId": [],
+        "keepRest": true
+      },
+      "outputs": [],
+      "message": "The case keeps moving."
+    }
+  ]
+}

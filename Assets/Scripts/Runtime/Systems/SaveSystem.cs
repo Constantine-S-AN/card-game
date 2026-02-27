@@ -32,6 +32,8 @@ namespace CultistTech.Runtime.Systems
         private readonly Func<int> _eventQueueTickProvider;
         private readonly Func<List<PendingEvent>> _pendingEventsProvider;
         private readonly Func<List<string>> _executedEventKeysProvider;
+        private readonly Func<Dictionary<string, int>> _induceGlobalCountsProvider;
+        private readonly Func<Dictionary<string, float>> _induceCooldownUntilProvider;
         private readonly Func<RunLoopSave> _runLoopStateProvider;
         private readonly EventBus _eventBus;
 
@@ -50,6 +52,8 @@ namespace CultistTech.Runtime.Systems
             Func<int> eventQueueTickProvider = null,
             Func<List<PendingEvent>> pendingEventsProvider = null,
             Func<List<string>> executedEventKeysProvider = null,
+            Func<Dictionary<string, int>> induceGlobalCountsProvider = null,
+            Func<Dictionary<string, float>> induceCooldownUntilProvider = null,
             Func<RunLoopSave> runLoopStateProvider = null)
         {
             _cardsProvider = cardsProvider;
@@ -65,6 +69,8 @@ namespace CultistTech.Runtime.Systems
             _eventQueueTickProvider = eventQueueTickProvider;
             _pendingEventsProvider = pendingEventsProvider;
             _executedEventKeysProvider = executedEventKeysProvider;
+            _induceGlobalCountsProvider = induceGlobalCountsProvider;
+            _induceCooldownUntilProvider = induceCooldownUntilProvider;
             _runLoopStateProvider = runLoopStateProvider;
             _eventBus = eventBus;
         }
@@ -97,6 +103,8 @@ namespace CultistTech.Runtime.Systems
                 eventQueueTick = Mathf.Max(0, _eventQueueTickProvider?.Invoke() ?? 0),
                 pendingEvents = ClonePendingEvents(_pendingEventsProvider?.Invoke()),
                 executedEventKeys = CloneEventKeys(_executedEventKeysProvider?.Invoke()),
+                induceGlobalCountsByKey = CloneInduceGlobalCounts(_induceGlobalCountsProvider?.Invoke()),
+                induceCooldownUntilByKey = CloneInduceCooldowns(_induceCooldownUntilProvider?.Invoke()),
                 runState = runLoopState.runState,
                 currentLegacyId = runLoopState.currentLegacyId,
                 currentEndingId = runLoopState.currentEndingId,
@@ -140,6 +148,8 @@ namespace CultistTech.Runtime.Systems
             saveData.eventQueueTick = Mathf.Max(0, saveData.eventQueueTick);
             saveData.pendingEvents = ClonePendingEvents(saveData.pendingEvents);
             saveData.executedEventKeys = CloneEventKeys(saveData.executedEventKeys);
+            saveData.induceGlobalCountsByKey = CloneInduceGlobalCounts(saveData.induceGlobalCountsByKey);
+            saveData.induceCooldownUntilByKey = CloneInduceCooldowns(saveData.induceCooldownUntilByKey);
             saveData.worldElapsedSec = Mathf.Max(0f, saveData.worldElapsedSec);
             var normalizedRunLoop = CloneRunLoopSave(new RunLoopSave
             {
@@ -339,6 +349,14 @@ namespace CultistTech.Runtime.Systems
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(item => item, StringComparer.Ordinal)
                     .ToList(),
+                induceGlobalCountsByKey = (saveData.induceGlobalCountsByKey ?? new Dictionary<string, int>(StringComparer.Ordinal))
+                    .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value > 0)
+                    .OrderBy(item => item.Key, StringComparer.Ordinal)
+                    .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal),
+                induceCooldownUntilByKey = (saveData.induceCooldownUntilByKey ?? new Dictionary<string, float>(StringComparer.Ordinal))
+                    .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value > 0f)
+                    .OrderBy(item => item.Key, StringComparer.Ordinal)
+                    .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal),
                 runState = string.IsNullOrWhiteSpace(saveData.runState)
                     ? RunState.SelectingLegacy.ToString()
                     : saveData.runState,
@@ -506,6 +524,42 @@ namespace CultistTech.Runtime.Systems
                          .OrderBy(value => value, StringComparer.Ordinal))
             {
                 cloned.Add(key);
+            }
+
+            return cloned;
+        }
+
+        private static Dictionary<string, int> CloneInduceGlobalCounts(IReadOnlyDictionary<string, int> source)
+        {
+            var cloned = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (source == null)
+            {
+                return cloned;
+            }
+
+            foreach (var pair in source
+                         .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value > 0)
+                         .OrderBy(item => item.Key, StringComparer.Ordinal))
+            {
+                cloned[pair.Key.Trim()] = Mathf.Max(0, pair.Value);
+            }
+
+            return cloned;
+        }
+
+        private static Dictionary<string, float> CloneInduceCooldowns(IReadOnlyDictionary<string, float> source)
+        {
+            var cloned = new Dictionary<string, float>(StringComparer.Ordinal);
+            if (source == null)
+            {
+                return cloned;
+            }
+
+            foreach (var pair in source
+                         .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value > 0f)
+                         .OrderBy(item => item.Key, StringComparer.Ordinal))
+            {
+                cloned[pair.Key.Trim()] = Mathf.Max(0f, pair.Value);
             }
 
             return cloned;
