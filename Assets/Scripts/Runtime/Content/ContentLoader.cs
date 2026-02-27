@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using CultistTech.Runtime.Model;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -37,9 +38,12 @@ namespace CultistTech.Runtime.Content
             public string packageId = string.Empty;
             public string file = string.Empty;
             public string operation = string.Empty;
+            public string operationDetail = string.Empty;
             public string note = string.Empty;
             public string snapshotJson = string.Empty;
             public string deletedByPackageId = string.Empty;
+            public string beforeSummary = string.Empty;
+            public string afterSummary = string.Empty;
         }
 
         public sealed class ContentMergeDebugReport
@@ -60,6 +64,13 @@ namespace CultistTech.Runtime.Content
             public List<string> steps = new();
             public string finalJson = string.Empty;
             public List<string> errors = new();
+        }
+
+        public sealed class ContentPatchDiffSummary
+        {
+            public int totalLines;
+            public bool truncated;
+            public List<string> lines = new();
         }
 
         private sealed class EntryTypeDescriptor
@@ -313,8 +324,13 @@ namespace CultistTech.Runtime.Content
 
         public static ContentMergeDebugReport BuildMergeDebugReport()
         {
-            var report = new ContentMergeDebugReport();
             var contentRoot = Path.Combine(Application.streamingAssetsPath, ContentFolderName);
+            return BuildMergeDebugReport(contentRoot);
+        }
+
+        public static ContentMergeDebugReport BuildMergeDebugReport(string contentRoot)
+        {
+            var report = new ContentMergeDebugReport();
             var errors = report.errors;
             var packages = DiscoverPackages(contentRoot, errors);
             foreach (var package in packages)
@@ -328,6 +344,69 @@ namespace CultistTech.Runtime.Content
             }
 
             return report;
+        }
+
+        public static ContentPatchDiffSummary BuildPatchDiffSummary(ContentMergeDebugReport report, int maxLines = 300)
+        {
+            var summary = new ContentPatchDiffSummary();
+            if (report == null)
+            {
+                return summary;
+            }
+
+            var lines = report.steps
+                .Where(IsPatchDiffReportableStep)
+                .OrderBy(step => step.entryType ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(step => step.entryId ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(step => step.packageId ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(step => step.file ?? string.Empty, StringComparer.Ordinal)
+                .Select(FormatPatchDiffStepLine)
+                .ToList();
+
+            summary.totalLines = lines.Count;
+
+            var cappedLimit = Mathf.Max(0, maxLines);
+            if (cappedLimit <= 0)
+            {
+                summary.truncated = lines.Count > 0;
+                return summary;
+            }
+
+            if (lines.Count > cappedLimit)
+            {
+                summary.truncated = true;
+                summary.lines.AddRange(lines.Take(cappedLimit));
+                return summary;
+            }
+
+            summary.lines.AddRange(lines);
+            return summary;
+        }
+
+        public static string BuildPatchDiffLogBlock(ContentMergeDebugReport report, int maxLines = 300)
+        {
+            var summary = BuildPatchDiffSummary(report, maxLines);
+            var builder = new StringBuilder(2048);
+            builder.AppendLine($"=== Content Patch Diff ({summary.totalLines} lines) ===");
+            if (summary.lines.Count == 0)
+            {
+                builder.AppendLine("(no patch diff lines)");
+            }
+            else
+            {
+                foreach (var line in summary.lines)
+                {
+                    builder.AppendLine(line);
+                }
+            }
+
+            if (summary.truncated)
+            {
+                builder.AppendLine($"... truncated {Mathf.Max(0, summary.totalLines - summary.lines.Count)} lines (max={Mathf.Max(0, maxLines)})");
+            }
+
+            builder.Append("=== End Content Patch Diff ===");
+            return builder.ToString();
         }
 
         public static ContentDryRunResult DryRunEntry(string entryType, string entryId)
@@ -652,14 +731,19 @@ namespace CultistTech.Runtime.Content
                             file = ToRelativePath(contentRoot, path)
                         };
 
+                        var hadExisting = merged.TryGetValue(id, out var currentEntry);
+                        step.beforeSummary = SummarizePatchSnapshot(currentEntry);
+
                         if (incomingEntry.Value<bool?>("deleted") == true)
                         {
                             merged.Remove(id);
                             deletedByPackage[id] = package.packageId;
                             step.operation = "deleted";
+                            step.operationDetail = "delete";
                             step.note = "entry removed permanently";
                             step.snapshotJson = string.Empty;
                             step.deletedByPackageId = package.packageId;
+                            step.afterSummary = "<deleted>";
                             report.steps.Add(step);
                             continue;
                         }
@@ -670,6 +754,7 @@ namespace CultistTech.Runtime.Content
                             step.note = $"entry was deleted by {deletedBy}";
                             step.snapshotJson = string.Empty;
                             step.deletedByPackageId = deletedBy;
+                            step.afterSummary = "<ignored>";
                             report.steps.Add(step);
                             continue;
                         }
@@ -678,15 +763,17 @@ namespace CultistTech.Runtime.Content
                         {
                             merged.Remove(id);
                             step.operation = "disabled";
+                            step.operationDetail = "disable";
                             step.note = "entry removed";
                             step.snapshotJson = string.Empty;
+                            step.afterSummary = "<disabled>";
                             report.steps.Add(step);
                             continue;
                         }
 
-                        var hadExisting = merged.ContainsKey(id);
                         var hasExtends = !string.IsNullOrWhiteSpace(GetExtendsId(incomingEntry));
                         step.operation = hasExtends ? "extends" : (hadExisting ? "patch" : "add");
+                        step.operationDetail = DetermineOperationDetail(incomingEntry, step.operation);
 
                         var mergedObject = BuildMergedObject(
                             id,
@@ -699,12 +786,14 @@ namespace CultistTech.Runtime.Content
                         if (mergedObject == null)
                         {
                             step.note = "merge failed";
+                            step.afterSummary = "<merge_failed>";
                             report.steps.Add(step);
                             continue;
                         }
 
                         merged[id] = mergedObject;
                         step.snapshotJson = mergedObject.ToString(Formatting.Indented);
+                        step.afterSummary = SummarizePatchSnapshot(mergedObject);
                         report.steps.Add(step);
                     }
                 }
@@ -763,6 +852,258 @@ namespace CultistTech.Runtime.Content
                 {
                     report.diffLines.Add($"{descriptor.typeName}:{id} changed by overlays");
                 }
+            }
+        }
+
+        private static bool IsPatchDiffReportableStep(ContentPatchStep step)
+        {
+            if (step == null)
+            {
+                return false;
+            }
+
+            if (string.Equals(step.packageId, BaseFolderName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return !string.Equals(step.operation, "ignored", StringComparison.Ordinal);
+        }
+
+        private static string FormatPatchDiffStepLine(ContentPatchStep step)
+        {
+            var operationText = !string.IsNullOrWhiteSpace(step.operationDetail)
+                ? step.operationDetail
+                : NormalizeOperationName(step.operation);
+
+            return $"type={step.entryType} id={step.entryId} src={step.packageId} file={step.file} op={operationText} before={step.beforeSummary} after={step.afterSummary}";
+        }
+
+        private static string DetermineOperationDetail(JObject incomingEntry, string fallbackOperation)
+        {
+            if (incomingEntry == null)
+            {
+                return NormalizeOperationName(fallbackOperation);
+            }
+
+            if (incomingEntry.Value<bool?>("deleted") == true)
+            {
+                return "delete";
+            }
+
+            if (incomingEntry.Value<bool?>("disabled") == true)
+            {
+                return "disable";
+            }
+
+            var operationKinds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in incomingEntry.Properties())
+            {
+                if (IsRootOperationField(property.Name))
+                {
+                    operationKinds.Add(MapOperationDirectiveToKind(property.Name));
+                    continue;
+                }
+
+                if (property.Value is not JObject fieldObject || !IsOperationObject(fieldObject))
+                {
+                    continue;
+                }
+
+                foreach (var opProperty in fieldObject.Properties())
+                {
+                    if (!IsSupportedOp(opProperty.Name))
+                    {
+                        continue;
+                    }
+
+                    operationKinds.Add(MapOperationDirectiveToKind(opProperty.Name));
+                }
+            }
+
+            if (operationKinds.Count == 0)
+            {
+                return NormalizeOperationName(fallbackOperation);
+            }
+
+            var orderedKinds = operationKinds
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .OrderBy(GetOperationSortKey)
+                .ThenBy(value => value, StringComparer.Ordinal)
+                .ToList();
+            if (orderedKinds.Count == 1)
+            {
+                return orderedKinds[0];
+            }
+
+            return string.Join("+", orderedKinds);
+        }
+
+        private static string MapOperationDirectiveToKind(string directiveName)
+        {
+            if (string.Equals(directiveName, "$replace", StringComparison.Ordinal))
+            {
+                return "replace";
+            }
+
+            if (string.Equals(directiveName, "$append", StringComparison.Ordinal)
+                || string.Equals(directiveName, "$prepend", StringComparison.Ordinal))
+            {
+                return "append";
+            }
+
+            if (string.Equals(directiveName, "$add", StringComparison.Ordinal))
+            {
+                return "add";
+            }
+
+            if (string.Equals(directiveName, "$remove", StringComparison.Ordinal))
+            {
+                return "remove";
+            }
+
+            return string.Empty;
+        }
+
+        private static string NormalizeOperationName(string operationName)
+        {
+            if (string.Equals(operationName, "deleted", StringComparison.Ordinal))
+            {
+                return "delete";
+            }
+
+            if (string.Equals(operationName, "disabled", StringComparison.Ordinal))
+            {
+                return "disable";
+            }
+
+            if (string.Equals(operationName, "extends", StringComparison.Ordinal))
+            {
+                return "patch";
+            }
+
+            return (operationName ?? string.Empty).Trim().ToLowerInvariant();
+        }
+
+        private static int GetOperationSortKey(string operationName)
+        {
+            if (string.Equals(operationName, "delete", StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
+            if (string.Equals(operationName, "disable", StringComparison.Ordinal))
+            {
+                return 1;
+            }
+
+            if (string.Equals(operationName, "replace", StringComparison.Ordinal))
+            {
+                return 2;
+            }
+
+            if (string.Equals(operationName, "append", StringComparison.Ordinal))
+            {
+                return 3;
+            }
+
+            if (string.Equals(operationName, "remove", StringComparison.Ordinal))
+            {
+                return 4;
+            }
+
+            if (string.Equals(operationName, "add", StringComparison.Ordinal))
+            {
+                return 5;
+            }
+
+            if (string.Equals(operationName, "patch", StringComparison.Ordinal))
+            {
+                return 6;
+            }
+
+            return 100;
+        }
+
+        private static string SummarizePatchSnapshot(JObject snapshot)
+        {
+            if (snapshot == null)
+            {
+                return "<none>";
+            }
+
+            var summaryParts = new List<string>(8)
+            {
+                $"keys={snapshot.Properties().Count()}"
+            };
+
+            var label = snapshot.Value<string>("label");
+            if (!string.IsNullOrWhiteSpace(label))
+            {
+                summaryParts.Add($"label=\"{CompactForSummary(label, 24)}\"");
+            }
+
+            AppendCountSummary(snapshot, "tags", summaryParts);
+            AppendCountSummary(snapshot, "aspects", summaryParts);
+            AppendCountSummary(snapshot, "slots", summaryParts);
+            AppendCountSummary(snapshot, "outputs", summaryParts);
+            AppendCountSummary(snapshot, "entries", summaryParts);
+            AppendCountSummary(snapshot, "phases", summaryParts);
+            summaryParts.Add($"sig={ComputeStableSignatureHex(snapshot.ToString(Formatting.None))}");
+
+            return string.Join(",", summaryParts);
+        }
+
+        private static void AppendCountSummary(JObject snapshot, string fieldName, ICollection<string> summaryParts)
+        {
+            if (!snapshot.TryGetValue(fieldName, StringComparison.Ordinal, out var token) || token == null)
+            {
+                return;
+            }
+
+            if (token is JArray list && list.Count > 0)
+            {
+                summaryParts.Add($"{fieldName}={list.Count}");
+                return;
+            }
+
+            if (token is JObject map && map.Properties().Any())
+            {
+                summaryParts.Add($"{fieldName}={map.Properties().Count()}");
+            }
+        }
+
+        private static string CompactForSummary(string value, int maxLength)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            var normalized = value
+                .Replace('\n', ' ')
+                .Replace('\r', ' ')
+                .Trim();
+            if (normalized.Length <= maxLength)
+            {
+                return normalized;
+            }
+
+            return normalized.Substring(0, Mathf.Max(0, maxLength - 3)) + "...";
+        }
+
+        private static string ComputeStableSignatureHex(string value)
+        {
+            unchecked
+            {
+                var hash = 2166136261u;
+                for (var index = 0; index < (value?.Length ?? 0); index += 1)
+                {
+                    hash ^= value[index];
+                    hash *= 16777619u;
+                }
+
+                return hash.ToString("x8");
             }
         }
 
