@@ -658,6 +658,18 @@ namespace CultistTech.Runtime.UI
             return false;
         }
 
+        private bool IsDeckInjectionBlockedBySystemState()
+        {
+            if (_runLoopSystem != null && _runLoopSystem.IsEndingActive)
+            {
+                return true;
+            }
+
+            var investigationStation = FindStationByVerbId("investigation");
+            return investigationStation != null
+                   && investigationStation.IsRunningSituationId("investigation_case");
+        }
+
         public Vector2 GetRandomTablePosition()
         {
             var target = CardLayer;
@@ -1119,7 +1131,8 @@ namespace CultistTech.Runtime.UI
                 _eventBus,
                 (definitionId, suggestedPosition, sourceType, sourceId) =>
                     SpawnCard(definitionId, suggestedPosition, 1, sourceType, sourceId),
-                _seededRng);
+                _seededRng,
+                IsDeckInjectionBlockedBySystemState);
             _worldLoopSystem = new WorldLoopSystem(
                 _content,
                 _tableSystem,
