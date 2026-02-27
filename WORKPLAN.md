@@ -16,7 +16,7 @@
 
 - 当前 Milestone: **M5**
 - 当前分支: `codex/m5-t17-playmode-integration`
-- 最近提交: `PENDING`
+- 最近提交: `fac6527`
 - 最近一次绿色检查: `2026-02-27 01:22:18 CST`
 - 当前 NEXT（唯一）：**T18**
 - 看板统计：DONE `17` / TODO `7`
