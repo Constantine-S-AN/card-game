@@ -42,18 +42,18 @@
 ### Auto Status (generated)
 
 - 当前 Milestone: **M8**
-- 当前分支: `codex/m8-t33-ending-overlay-polish`
-- 最近提交: `7db2e8b`
-- 最近一次绿色检查: `2026-02-27 22:57Z`（T33 EditMode + PlayMode 全绿）
-- 当前 NEXT（唯一）：**T30**
-- 看板统计：DONE `31` / TODO `2`（T30, T31）
+- 当前分支: `codex/m8-t30-tooltip-polish`
+- 最近提交: `ec77318`
+- 最近一次绿色检查: `2026-02-27 23:21Z`（T30 EditMode + PlayMode 全绿）
+- 当前 NEXT（唯一）：**T31**
+- 看板统计：DONE `32` / TODO `1`（T31）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
-| EditMode tests | ✅ | 144/144 passed |
+| EditMode tests | ✅ | 146/146 passed |
 | PlayMode tests | ✅ | 11/11 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
@@ -108,7 +108,7 @@
 | T27 | DONE | P2 | M7 | 内容扩展 Phase 1：多 Legacy + Recipe 长链 | Codex | ✅ 已完成：新增 legacies `scholar/renegade`；verbs `ritual/rest/explore`；situations `ritual_situation/ritual_aftermath/rest_situation/explore_situation/explore_encounter`；linked chains `ritual_prepare→ritual_complete`、`ritual_invocation→ritual_seal`、`rest_brief→rest_deep`、`explore_depart→explore_find→explore_return`、`explore_scout→explore_report`；TableRoot 增加 legacy 选择面板 |
 | T28 | DONE | P2 | M8 | HUD 速度指示 + 暂停视觉 | Codex | ✅ 已完成：`TableRoot` 的 `TopControls/SpeedIndicatorText` 显示 `Speed 1×/2×/4×`；`TimePassesView` 的 `PauseOverlay` 在 `IsPaused=true` 时显示、恢复后隐藏；新增 2 个 PlayMode 测试 |
 | T29 | DONE | P3 | M6 | `deleted:true` 支持（ContentLoader） | Codex | ✅ 已完成：`deleted:true` 在合并层执行硬删除（移出最终 merged content/lookup），并在 debug/dry-run 结构中可见 |
-| T30 | TODO | P3 | M8 | Tooltip aspects 列表优化 | Codex | Tooltip 逐条显示 `key: value` + lifetime/stack 更可读 |
+| T30 | DONE | P3 | M8 | Tooltip aspects 列表优化 | Codex | ✅ 已完成：Tooltip 显示排序后的 `Aspects` 多行列表（`key: value`）、`Lifetime: Ns`、`Stack: N`，并在显示时做屏幕边界 clamp |
 | T31 | TODO | P3 | M8 | ValidateContent patch diff CLI 输出 | Codex | batch 输出 per-entry diff lines（patch ops 前后） |
 | T32 | DONE | P3 | M7 | Season-gated recipe 内容（calm/pressure 分路） | Codex | ✅ 已完成：新增 `study_calm_lore_consolidate`（`calm`）与 `study_pressure_lore_friction`（`pressure`）season-gated 配方，并补充 Season gate EditMode 测试 |
 | T33 | DONE | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | ✅ 已完成：`EndingOverlayPanel.SetVisible(...)` + `EndingOverlayPanel.Update()` 使用 CanvasGroup 做 `0.6s`（unscaled）淡入；标题使用 `🏆/☠` outcome 前缀并区分胜负文案；overlay 可见时 `blocksRaycasts=true` 并聚焦 `Restart` |

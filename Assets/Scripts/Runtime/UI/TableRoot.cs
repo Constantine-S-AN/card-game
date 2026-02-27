@@ -44,6 +44,8 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private GameObject tooltipPanel;
         [SerializeField] private TMP_Text tooltipText;
         [SerializeField] private Image tooltipLifetimeFill;
+        [SerializeField] private Vector2 tooltipPointerOffsetPx = new(18f, -18f);
+        [SerializeField] private float tooltipScreenPaddingPx = 12f;
 
         [Header("Table Feel")]
         [SerializeField] private bool enableGridSnap = true;
@@ -921,6 +923,7 @@ namespace CultistTech.Runtime.UI
 
             tooltipPanel.SetActive(true);
             tooltipPanel.transform.SetAsLastSibling();
+            ClampTooltipToScreen();
         }
 
         public void HideTooltip()
@@ -2359,40 +2362,22 @@ namespace CultistTech.Runtime.UI
             var aspects = instance != null
                 ? instance.GetEffectiveAspects(_content)
                 : new Dictionary<string, int>(StringComparer.Ordinal);
-            if (aspects.Count == 0)
-            {
-                builder.AppendLine("Aspects: none");
-            }
-            else
-            {
-                var sortedAspects = aspects
-                    .OrderByDescending(pair => pair.Value)
-                    .ThenBy(pair => pair.Key, StringComparer.Ordinal)
-                    .ToList();
-
-                var aspectText = new List<string>(sortedAspects.Count);
-                foreach (var pair in sortedAspects)
-                {
-                    if (ShouldHideAspect(definition, pair.Key))
-                    {
-                        aspectText.Add($"{pair.Key}: ???");
-                    }
-                    else
-                    {
-                        aspectText.Add($"{pair.Key}:{pair.Value}");
-                    }
-                }
-
-                builder.AppendLine($"Aspects: {string.Join(", ", aspectText)}");
-            }
+            builder.AppendLine(BuildTooltipAspectsSection(
+                aspects,
+                aspectId => ShouldHideAspect(definition, aspectId)));
 
             if (definition.lifetimeSec > 0f)
             {
-                builder.AppendLine($"Lifetime: {Mathf.Max(0f, instance.remainingLifetime):0.#} / {definition.lifetimeSec:0.#}s");
+                builder.AppendLine($"Lifetime: {Mathf.Max(0f, instance.remainingLifetime):0.#}s");
             }
             else
             {
                 builder.AppendLine("Lifetime: permanent");
+            }
+
+            if (instance.stackCount > 1)
+            {
+                builder.AppendLine($"Stack: {instance.stackCount}");
             }
 
             builder.AppendLine($"State: {instance.state}");
@@ -2404,6 +2389,93 @@ namespace CultistTech.Runtime.UI
             }
 
             return builder.ToString().TrimEnd();
+        }
+
+        private static string BuildTooltipAspectsSection(
+            IReadOnlyDictionary<string, int> aspects,
+            Func<string, bool> shouldHideAspect)
+        {
+            if (aspects == null || aspects.Count == 0)
+            {
+                return "Aspects: none";
+            }
+
+            var aspectLines = aspects
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value != 0)
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair =>
+                {
+                    var valueText = shouldHideAspect != null && shouldHideAspect(pair.Key)
+                        ? "???"
+                        : pair.Value.ToString();
+                    return $"- {pair.Key}: {valueText}";
+                })
+                .ToList();
+
+            if (aspectLines.Count == 0)
+            {
+                return "Aspects: none";
+            }
+
+            var builder = new StringBuilder();
+            builder.AppendLine("Aspects");
+            foreach (var line in aspectLines)
+            {
+                builder.AppendLine(line);
+            }
+
+            return builder.ToString().TrimEnd();
+        }
+
+        private void ClampTooltipToScreen()
+        {
+            if (tooltipPanel == null)
+            {
+                return;
+            }
+
+            var tooltipRect = tooltipPanel.transform as RectTransform;
+            if (tooltipRect == null)
+            {
+                return;
+            }
+
+            var parentRect = tooltipRect.parent as RectTransform;
+            if (parentRect == null)
+            {
+                return;
+            }
+
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(tooltipRect);
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    parentRect,
+                    Input.mousePosition,
+                    null,
+                    out var localPoint))
+            {
+                localPoint = tooltipRect.anchoredPosition;
+            }
+
+            var unclamped = localPoint + tooltipPointerOffsetPx;
+            var parentBounds = parentRect.rect;
+            var size = tooltipRect.rect.size;
+            var pivot = tooltipRect.pivot;
+
+            var minX = parentBounds.xMin + tooltipScreenPaddingPx + (size.x * pivot.x);
+            var maxX = parentBounds.xMax - tooltipScreenPaddingPx - (size.x * (1f - pivot.x));
+            var minY = parentBounds.yMin + tooltipScreenPaddingPx + (size.y * pivot.y);
+            var maxY = parentBounds.yMax - tooltipScreenPaddingPx - (size.y * (1f - pivot.y));
+
+            var clampedX = minX <= maxX
+                ? Mathf.Clamp(unclamped.x, minX, maxX)
+                : (parentBounds.xMin + parentBounds.xMax) * 0.5f;
+            var clampedY = minY <= maxY
+                ? Mathf.Clamp(unclamped.y, minY, maxY)
+                : (parentBounds.yMin + parentBounds.yMax) * 0.5f;
+
+            tooltipRect.anchoredPosition = new Vector2(clampedX, clampedY);
         }
 
         private bool ShouldHideAspect(CardDefinition definition, string aspectId)
