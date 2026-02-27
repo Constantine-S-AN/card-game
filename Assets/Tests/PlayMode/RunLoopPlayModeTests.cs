@@ -75,7 +75,7 @@ namespace CultistTech.Tests.PlayMode
             yield return LoadMainSceneAndWaitForTableRoot();
 
             var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
-            EnsureRunIsPlaying(runLoop);
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
 
             var starterCountsBeforeSave = SnapshotStarterCounts(_activeTableRoot);
             AssertStarterSetPresent(starterCountsBeforeSave);
@@ -97,7 +97,7 @@ namespace CultistTech.Tests.PlayMode
             yield return LoadMainSceneAndWaitForTableRoot();
 
             var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
-            EnsureRunIsPlaying(runLoop);
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
 
             var queue = GetPrivateField<PendingEventQueue>(_activeTableRoot, "_pendingEventQueue");
             var dueTick = _activeTableRoot.CurrentSimulationTick + 3;
@@ -150,7 +150,7 @@ namespace CultistTech.Tests.PlayMode
             yield return LoadMainSceneAndWaitForTableRoot();
 
             var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
-            EnsureRunIsPlaying(runLoop);
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
             RemoveCardsByTag(_activeTableRoot, "loss");
 
             _activeTableRoot.SpawnCard("raid", Vector2.zero, sourceType: "playmode_test", sourceId: "t17_arrested");
@@ -171,7 +171,7 @@ namespace CultistTech.Tests.PlayMode
             yield return LoadMainSceneAndWaitForTableRoot();
 
             var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
-            EnsureRunIsPlaying(runLoop);
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
             RemoveCardsByTag(_activeTableRoot, "loss");
 
             _activeTableRoot.SpawnCard("raid", Vector2.zero, sourceType: "playmode_test", sourceId: "t17_restart");
@@ -249,13 +249,35 @@ namespace CultistTech.Tests.PlayMode
 #endif
         }
 
-        private static void EnsureRunIsPlaying(RunLoopSystem runLoop)
+        private static void EnsureRunIsPlaying(TableRoot tableRoot, RunLoopSystem runLoop)
         {
+            Assert.NotNull(tableRoot);
             Assert.NotNull(runLoop);
             if (runLoop.State == RunState.Ending)
             {
                 Assert.Fail("Run is unexpectedly already in ending state.");
             }
+
+            if (runLoop.State == RunState.Playing)
+            {
+                return;
+            }
+
+            Assert.AreEqual(RunState.SelectingLegacy, runLoop.State,
+                $"Unexpected run state before start: {runLoop.State}");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(runLoop.CurrentLegacyId));
+
+            var worldCycleCount = GetPrivateField<int>(tableRoot, "_worldCycleCount");
+            var started = runLoop.StartRun(runLoop.CurrentLegacyId, worldCycleCount, (definitionId, count) =>
+            {
+                for (var index = 0; index < Mathf.Max(1, count); index += 1)
+                {
+                    tableRoot.SpawnCard(definitionId, Vector2.zero, sourceType: "playmode_start", sourceId: "runloop_test");
+                }
+            });
+
+            Assert.IsTrue(started, "Run should start when tests execute from SelectingLegacy.");
+            Assert.AreEqual(RunState.Playing, runLoop.State);
         }
 
         private static Dictionary<string, int> SnapshotStarterCounts(TableRoot tableRoot)

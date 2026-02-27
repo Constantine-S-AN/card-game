@@ -130,6 +130,7 @@
 - ≥6 verbs + ≥8 situations + ≥5 linked chains（T27）
 - Season-gated recipes 至少 2 条（T32）
 - ValidateContent 无错误；RunLoop/RecipeFsm/SeasonCopy 全绿
+- Hotfix: Fixed PlayMode regressions after T32; PlayMode back to green.
 
 ### M8 — Portfolio Polish
 **Exit Criteria (DoD)**
