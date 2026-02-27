@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/m5-t18-deck-gating`
-- 最近提交: `eb2ac51`
-- 最近一次绿色检查: `2026-02-27 01:38:20 CST`
-- 当前 NEXT（唯一）：**T19**
-- 看板统计：DONE `18` / TODO `6`
-- 面板更新时间: `2026-02-27 01:38:20 CST`
+- 当前分支: `codex/m5-t19-induce-throttle`
+- 最近提交: `ac794c1`
+- 最近一次绿色检查: `2026-02-27 10:54:39 CST`
+- 当前 NEXT（唯一）：**T20**
+- 看板统计：DONE `19` / TODO `5`
+- 面板更新时间: `2026-02-27 10:54:39 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 95/95 passed (editmode_results_t18.xml) |
+| EditMode tests | ✅ | 102/102 passed (editmode_results_t19.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -51,13 +51,11 @@
    - induces → next-tick RunRecipe 已迁移
 
 ### ❗ 当前核心缺口（阻断“发布质量”）
-1) **Induces 节流缺失（P2）**
-   - 尚无全局上限/每卡冷却，仍存在连锁爆炸风险
+1) **InfluenceMerge scanCountdownSec 序列化缺失（P3）**
+   - 读档后仍可能出现“首帧立即扫描”与节奏突变
 
 > 其余重要但不阻塞的：
-> induces throttle 缺失（P2）；
-> InfluenceMerge scanCountdownSec 序列化缺失（P3）；core/mod/patch layer 缺失（P3）；
-> Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
+> core/mod/patch layer 缺失（P3）；Season Copy 测试缺失（P3）；Bootstrap Reset 幂等缺失（P4）。
 ---
 
 ## 1) 迭代节奏规则（强制）
@@ -94,7 +92,7 @@
 | T16 | DONE | P1 | M5 | Legacy/RunLoop/Endings（开局配置+胜负+结算） | Codex | RunLoopSystem + legacies/endings + Ending overlay + 9 tests |
 | T17 | DONE | P2 | M1–M4 | PlayMode 集成测试扩展（3–5 条 UnityTest） | Codex | Main scene bootstrap + run/save-load/eventqueue/ending/restart |
 | T18 | DONE | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.Update 前置 gating：loss/trouble/raid + Ending/调查态 |
-| T19 | TODO | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | 防连锁爆炸；需持久化计数 |
+| T19 | DONE | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | enqueue 前节流检查 + SaveData 持久化 throttle 状态 |
 | T20 | TODO | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | 读档后不瞬间合成 |
 | T21 | TODO | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | StationView/PreviewPanel 展示 challengeSuccessRate |
 | T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
@@ -218,3 +216,18 @@ cd ~/Desktop/project/card
 - 集成点：`DeckManager.Update` 的倒计时递减前置检查；命中后直接返回，保证 **不递减 countdown、不执行注入**。
 - 外部阻塞：`TableRoot` 通过回调补充 `RunLoopSystem.IsEndingActive` 与 `investigation_case` 运行态（raid-like 情境）。
 - 说明：未改 8-step 调度顺序，只在既有 Deck 更新逻辑内部增加固定 gating 判定。
+
+# ✅ T19：Induces 节流（防连锁爆炸）
+**Status**: DONE（P2）  
+**Priority**: P2  
+**Milestone**: M4  
+**Owner**: Codex
+
+## Throttle Note
+- 检查位置：`StationView.QueueInducedRecipesForNextTick(...)` 在 enqueue `RunRecipe` 事件前调用 `TableRoot.TryConsumeInduceThrottle(...)`。  
+- 说明：未改 8-step 调度顺序，只在既有 induces->EventQueue 路径中增加“允许/跳过”判定。
+
+## Key Scheme
+- global key：`recipeInduce:<sourceRecipeId>:<targetRecipeId>:index:<induceIndex>`
+- cooldown key：`source:<sourceScope>:recipeInduce:<sourceRecipeId>:<targetRecipeId>:index:<induceIndex>`
+- `sourceScope`：优先 `sourceInstanceId`；缺失时回退 `situation:<situationId>`。
