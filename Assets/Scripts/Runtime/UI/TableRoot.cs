@@ -1241,7 +1241,7 @@ namespace CultistTech.Runtime.UI
                 endingOverlayPanel = EnsureEndingOverlayPanel();
             }
 
-            endingOverlayPanel?.Initialize(HandleEndingRestartRequested);
+            endingOverlayPanel?.Initialize(HandleEndingRestartRequested, HandleEndingBackRequested);
             RefreshEndingOverlay();
 
             if (worldPanelView == null)
@@ -2726,6 +2726,11 @@ namespace CultistTech.Runtime.UI
             SetStatus("Run restarted.");
         }
 
+        private void HandleEndingBackRequested()
+        {
+            SetStatus("Ending summary hidden.");
+        }
+
         private List<DeckSave> BuildDefaultDeckStates()
         {
             if (_content == null)
@@ -2770,7 +2775,7 @@ namespace CultistTech.Runtime.UI
                 return;
             }
 
-            endingOverlayPanel.SetVisible(false);
+            endingOverlayPanel.ResetDisplayState();
         }
 
         private void HandleWorldLoopStateChanged(
@@ -2898,7 +2903,7 @@ namespace CultistTech.Runtime.UI
             overlayRect.offsetMax = Vector2.zero;
 
             var overlayImage = overlayObject.GetComponent<Image>();
-            overlayImage.color = new Color(0f, 0f, 0f, 0.68f);
+            overlayImage.color = new Color(0f, 0f, 0f, 0.74f);
             overlayImage.raycastTarget = true;
 
             var cardObject = new GameObject("EndingCard", typeof(RectTransform), typeof(Image));
@@ -2907,10 +2912,10 @@ namespace CultistTech.Runtime.UI
             cardRect.anchorMin = new Vector2(0.5f, 0.5f);
             cardRect.anchorMax = new Vector2(0.5f, 0.5f);
             cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(520f, 300f);
+            cardRect.sizeDelta = new Vector2(620f, 380f);
 
             var cardImage = cardObject.GetComponent<Image>();
-            cardImage.color = new Color(0.09f, 0.1f, 0.14f, 0.96f);
+            cardImage.color = new Color(0.08f, 0.1f, 0.14f, 0.98f);
 
             var titleObject = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
             var titleRect = titleObject.GetComponent<RectTransform>();
@@ -2918,18 +2923,18 @@ namespace CultistTech.Runtime.UI
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = new Vector2(1f, 1f);
             titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.offsetMin = new Vector2(20f, -78f);
-            titleRect.offsetMax = new Vector2(-20f, -20f);
+            titleRect.offsetMin = new Vector2(28f, -92f);
+            titleRect.offsetMax = new Vector2(-28f, -28f);
 
             var titleText = titleObject.GetComponent<TextMeshProUGUI>();
             titleText.alignment = TextAlignmentOptions.TopLeft;
             titleText.enableAutoSizing = true;
-            titleText.fontSizeMin = 16f;
-            titleText.fontSizeMax = 34f;
+            titleText.fontSizeMin = 22f;
+            titleText.fontSizeMax = 42f;
             titleText.textWrappingMode = TextWrappingModes.NoWrap;
             titleText.overflowMode = TextOverflowModes.Overflow;
-            titleText.margin = new Vector4(6f, 6f, 6f, 6f);
-            titleText.color = new Color(0.94f, 0.92f, 0.84f, 1f);
+            titleText.margin = new Vector4(2f, 2f, 2f, 2f);
+            titleText.color = new Color(0.96f, 0.93f, 0.84f, 1f);
             titleText.text = "Ending";
 
             var summaryObject = new GameObject("Summary", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -2938,56 +2943,113 @@ namespace CultistTech.Runtime.UI
             summaryRect.anchorMin = new Vector2(0f, 0f);
             summaryRect.anchorMax = new Vector2(1f, 1f);
             summaryRect.pivot = new Vector2(0.5f, 0.5f);
-            summaryRect.offsetMin = new Vector2(20f, 82f);
-            summaryRect.offsetMax = new Vector2(-20f, -88f);
+            summaryRect.offsetMin = new Vector2(28f, 108f);
+            summaryRect.offsetMax = new Vector2(-28f, -104f);
 
             var summaryText = summaryObject.GetComponent<TextMeshProUGUI>();
             summaryText.alignment = TextAlignmentOptions.TopLeft;
             summaryText.textWrappingMode = TextWrappingModes.Normal;
             summaryText.enableAutoSizing = true;
-            summaryText.fontSizeMin = 12f;
-            summaryText.fontSizeMax = 24f;
+            summaryText.fontSizeMin = 15f;
+            summaryText.fontSizeMax = 28f;
             summaryText.overflowMode = TextOverflowModes.Overflow;
-            summaryText.margin = new Vector4(6f, 6f, 6f, 6f);
-            summaryText.color = new Color(0.9f, 0.91f, 0.94f, 1f);
+            summaryText.margin = new Vector4(2f, 2f, 2f, 2f);
+            summaryText.color = new Color(0.88f, 0.92f, 0.96f, 1f);
             summaryText.text = string.Empty;
 
-            var restartButtonObject = new GameObject("RestartButton", typeof(RectTransform), typeof(Image), typeof(Button));
-            var restartButtonRect = restartButtonObject.GetComponent<RectTransform>();
-            restartButtonRect.SetParent(cardRect, false);
-            restartButtonRect.anchorMin = new Vector2(0.5f, 0f);
-            restartButtonRect.anchorMax = new Vector2(0.5f, 0f);
-            restartButtonRect.pivot = new Vector2(0.5f, 0f);
-            restartButtonRect.anchoredPosition = new Vector2(0f, 18f);
-            restartButtonRect.sizeDelta = new Vector2(180f, 44f);
+            var buttonRowObject = new GameObject(
+                "ButtonsRow",
+                typeof(RectTransform),
+                typeof(HorizontalLayoutGroup),
+                typeof(ContentSizeFitter));
+            var buttonRowRect = buttonRowObject.GetComponent<RectTransform>();
+            buttonRowRect.SetParent(cardRect, false);
+            buttonRowRect.anchorMin = new Vector2(0f, 0f);
+            buttonRowRect.anchorMax = new Vector2(1f, 0f);
+            buttonRowRect.pivot = new Vector2(0.5f, 0f);
+            buttonRowRect.offsetMin = new Vector2(28f, 28f);
+            buttonRowRect.offsetMax = new Vector2(-28f, 84f);
 
-            var restartButtonImage = restartButtonObject.GetComponent<Image>();
-            restartButtonImage.color = new Color(0.24f, 0.36f, 0.2f, 1f);
-            var restartButton = restartButtonObject.GetComponent<Button>();
+            var rowLayout = buttonRowObject.GetComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 14f;
+            rowLayout.childAlignment = TextAnchor.MiddleCenter;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = true;
+            rowLayout.childForceExpandHeight = true;
+            rowLayout.padding = new RectOffset(0, 0, 0, 0);
 
-            var restartLabelObject = new GameObject("RestartLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
-            var restartLabelRect = restartLabelObject.GetComponent<RectTransform>();
-            restartLabelRect.SetParent(restartButtonRect, false);
-            restartLabelRect.anchorMin = Vector2.zero;
-            restartLabelRect.anchorMax = Vector2.one;
-            restartLabelRect.offsetMin = Vector2.zero;
-            restartLabelRect.offsetMax = Vector2.zero;
+            var rowFitter = buttonRowObject.GetComponent<ContentSizeFitter>();
+            rowFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            rowFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var restartLabelText = restartLabelObject.GetComponent<TextMeshProUGUI>();
-            restartLabelText.alignment = TextAlignmentOptions.Center;
-            restartLabelText.enableAutoSizing = true;
-            restartLabelText.fontSizeMin = 12f;
-            restartLabelText.fontSizeMax = 24f;
-            restartLabelText.textWrappingMode = TextWrappingModes.NoWrap;
-            restartLabelText.overflowMode = TextOverflowModes.Overflow;
-            restartLabelText.margin = new Vector4(6f, 6f, 6f, 6f);
-            restartLabelText.color = Color.white;
-            restartLabelText.text = "Restart";
+            var backButton = CreateOverlayActionButton(
+                buttonRowRect,
+                "BackButton",
+                "Back",
+                new Color(0.27f, 0.31f, 0.4f, 0.98f));
+            var restartButton = CreateOverlayActionButton(
+                buttonRowRect,
+                "RestartButton",
+                "Restart",
+                new Color(0.23f, 0.45f, 0.28f, 0.98f));
 
             var panel = overlayObject.GetComponent<EndingOverlayPanel>();
-            panel.Configure(titleText, summaryText, restartButton);
-            panel.SetVisible(false);
+            panel.Configure(titleText, summaryText, restartButton, backButton);
+            panel.ResetDisplayState();
             return panel;
+        }
+
+        private static Button CreateOverlayActionButton(
+            RectTransform parent,
+            string objectName,
+            string label,
+            Color backgroundColor)
+        {
+            var buttonObject = new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button),
+                typeof(LayoutElement));
+            var buttonRect = buttonObject.GetComponent<RectTransform>();
+            buttonRect.SetParent(parent, false);
+            buttonRect.anchorMin = new Vector2(0f, 0.5f);
+            buttonRect.anchorMax = new Vector2(1f, 0.5f);
+            buttonRect.pivot = new Vector2(0.5f, 0.5f);
+            buttonRect.sizeDelta = new Vector2(0f, 48f);
+
+            var layout = buttonObject.GetComponent<LayoutElement>();
+            layout.minHeight = 46f;
+            layout.preferredHeight = 50f;
+            layout.flexibleWidth = 1f;
+
+            var buttonImage = buttonObject.GetComponent<Image>();
+            buttonImage.color = backgroundColor;
+            buttonImage.raycastTarget = true;
+            var button = buttonObject.GetComponent<Button>();
+
+            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var labelRect = labelObject.GetComponent<RectTransform>();
+            labelRect.SetParent(buttonRect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            var labelText = labelObject.GetComponent<TextMeshProUGUI>();
+            labelText.text = label;
+            labelText.alignment = TextAlignmentOptions.Center;
+            labelText.enableAutoSizing = true;
+            labelText.fontSizeMin = 13f;
+            labelText.fontSizeMax = 26f;
+            labelText.textWrappingMode = TextWrappingModes.NoWrap;
+            labelText.overflowMode = TextOverflowModes.Overflow;
+            labelText.margin = new Vector4(8f, 6f, 8f, 6f);
+            labelText.color = new Color(0.97f, 0.97f, 0.97f, 1f);
+            labelText.raycastTarget = false;
+
+            return button;
         }
 
         private DebugOverlayPanel EnsureDebugOverlayPanel()
