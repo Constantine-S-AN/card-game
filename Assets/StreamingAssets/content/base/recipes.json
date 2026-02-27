@@ -107,6 +107,76 @@
       "message": "A quiet interval lets details settle into form."
     },
     {
+      "id": "study_calm_lore_consolidate",
+      "verbId": "study",
+      "label": "Calm Lore Consolidation",
+      "priority": 248,
+      "requiresTagsAll": [
+        "book",
+        "tool",
+        "season",
+        "lore"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "calm": 1,
+        "insight": 2
+      },
+      "consume": {
+        "byTag": [],
+        "byId": [
+          "lore"
+        ],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "idea",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "Calm study turns difficult fragments into a clear thread."
+    },
+    {
+      "id": "study_pressure_lore_friction",
+      "verbId": "study",
+      "label": "Pressure Lore Friction",
+      "priority": 247,
+      "requiresTagsAll": [
+        "book",
+        "tool",
+        "season",
+        "lore"
+      ],
+      "forbidsTagsAny": [
+        "hazard"
+      ],
+      "minAspects": {
+        "pressure": 1,
+        "insight": 2
+      },
+      "consume": {
+        "byTag": [],
+        "byId": [
+          "lore"
+        ],
+        "keepRest": true
+      },
+      "outputs": [
+        {
+          "id": "stress",
+          "weight": 100,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "message": "Pressure forces brittle conclusions from the same pages."
+    },
+    {
       "id": "study_note_pen_progress",
       "verbId": "study",
       "label": "Sharpened Notes",

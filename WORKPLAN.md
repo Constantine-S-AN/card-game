@@ -42,18 +42,18 @@
 ### Auto Status (generated)
 
 - 当前 Milestone: **M7**
-- 当前分支: `codex/m7-t27-content-expansion`
+- 当前分支: `codex/m7-t32-season-gated-recipes`
 - 最近提交: `N/A`（用 `git rev-parse --short HEAD` 填）
-- 最近一次绿色检查: `2026-02-27 21:49Z`（T27 EditMode 全绿）
+- 最近一次绿色检查: `2026-02-27 22:01Z`（T32 EditMode 全绿）
 - 当前 NEXT（唯一）：**T28**
-- 看板统计：DONE `28` / TODO `5`（T28, T30–T33）
+- 看板统计：DONE `29` / TODO `4`（T28, T30, T31, T33）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
-| EditMode tests | ✅ | 139/139 passed |
+| EditMode tests | ✅ | 144/144 passed |
 | PlayMode tests | ✅ | 7/7 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
@@ -110,7 +110,7 @@
 | T29 | DONE | P3 | M6 | `deleted:true` 支持（ContentLoader） | Codex | ✅ 已完成：`deleted:true` 在合并层执行硬删除（移出最终 merged content/lookup），并在 debug/dry-run 结构中可见 |
 | T30 | TODO | P3 | M8 | Tooltip aspects 列表优化 | Codex | Tooltip 逐条显示 `key: value` + lifetime/stack 更可读 |
 | T31 | TODO | P3 | M8 | ValidateContent patch diff CLI 输出 | Codex | batch 输出 per-entry diff lines（patch ops 前后） |
-| T32 | TODO | P3 | M7 | Season-gated recipe 内容（calm/pressure 分路） | Codex | 至少 2 条配方按 season aspect gate 不同路径 |
+| T32 | DONE | P3 | M7 | Season-gated recipe 内容（calm/pressure 分路） | Codex | ✅ 已完成：新增 `study_calm_lore_consolidate`（`calm`）与 `study_pressure_lore_friction`（`pressure`）season-gated 配方，并补充 Season gate EditMode 测试 |
 | T33 | TODO | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | CanvasGroup alpha tween + outcome 视觉提示 |
 
 ---
