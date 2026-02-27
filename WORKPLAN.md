@@ -42,11 +42,11 @@
 ### Auto Status (generated)
 
 - 当前 Milestone: **M7**
-- 当前分支: `codex/m7-t32-season-gated-recipes`
-- 最近提交: `N/A`（用 `git rev-parse --short HEAD` 填）
-- 最近一次绿色检查: `2026-02-27 22:01Z`（T32 EditMode 全绿）
-- 当前 NEXT（唯一）：**T28**
-- 看板统计：DONE `29` / TODO `4`（T28, T30, T31, T33）
+- 当前分支: `codex/m8-t28-hud-speed-pause`
+- 最近提交: `f0110e9`
+- 最近一次绿色检查: `2026-02-27 22:41Z`（T28 EditMode + PlayMode 全绿）
+- 当前 NEXT（唯一）：**T30**
+- 看板统计：DONE `30` / TODO `3`（T30, T31, T33）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
@@ -54,7 +54,7 @@
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
 | EditMode tests | ✅ | 144/144 passed |
-| PlayMode tests | ✅ | 7/7 passed |
+| PlayMode tests | ✅ | 9/9 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
 
@@ -106,7 +106,7 @@
 | **T25** | DONE | **P1** | **M6** | ThreatDefinition：数据驱动威胁配置 | Codex | ✅ 已完成：新增 `threats.json` + `ThreatDefinition`；`WorldThreatSpawner` 改为读取 ThreatDefinition（无硬编码 `investigation_case`） |
 | **T26** | DONE | **P1** | **M6** | Recipe `requiresGlobalAspects`：world-scope gate | Codex | ✅ 已完成：RecipeEngine 在 Resolve+Preview 匹配阶段评估 `requiresGlobalAspects`；StationView 传入 Progression globalAspects；新增 4 个 EditMode 测试 |
 | T27 | DONE | P2 | M7 | 内容扩展 Phase 1：多 Legacy + Recipe 长链 | Codex | ✅ 已完成：新增 legacies `scholar/renegade`；verbs `ritual/rest/explore`；situations `ritual_situation/ritual_aftermath/rest_situation/explore_situation/explore_encounter`；linked chains `ritual_prepare→ritual_complete`、`ritual_invocation→ritual_seal`、`rest_brief→rest_deep`、`explore_depart→explore_find→explore_return`、`explore_scout→explore_report`；TableRoot 增加 legacy 选择面板 |
-| T28 | TODO | P2 | M8 | HUD 速度指示 + 暂停视觉 | Codex | speed 显示 `1×/2×/4×`；TimePasses 暂停提示；PlayMode test |
+| T28 | DONE | P2 | M8 | HUD 速度指示 + 暂停视觉 | Codex | ✅ 已完成：`TableRoot` 的 `TopControls/SpeedIndicatorText` 显示 `Speed 1×/2×/4×`；`TimePassesView` 的 `PauseOverlay` 在 `IsPaused=true` 时显示、恢复后隐藏；新增 2 个 PlayMode 测试 |
 | T29 | DONE | P3 | M6 | `deleted:true` 支持（ContentLoader） | Codex | ✅ 已完成：`deleted:true` 在合并层执行硬删除（移出最终 merged content/lookup），并在 debug/dry-run 结构中可见 |
 | T30 | TODO | P3 | M8 | Tooltip aspects 列表优化 | Codex | Tooltip 逐条显示 `key: value` + lifetime/stack 更可读 |
 | T31 | TODO | P3 | M8 | ValidateContent patch diff CLI 输出 | Codex | batch 输出 per-entry diff lines（patch ops 前后） |

@@ -32,6 +32,7 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private Button resetButton;
         [SerializeField] private Button pauseButton;
         [SerializeField] private Button speedButton;
+        [SerializeField] private TMP_Text speedIndicatorText;
 
         [Header("Stations")]
         [SerializeField] private List<StationView> stations = new();
@@ -213,6 +214,8 @@ namespace CultistTech.Runtime.UI
         public CardView SelectedCard => _selectedCard;
         public bool IsLossFrozen => _isLossFrozen || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
         public int CurrentSimulationTick => Mathf.Max(0, _simulationTick);
+        public bool IsSimulationPaused => _timeControl != null && _timeControl.IsPaused;
+        public string CurrentSpeedIndicatorText => speedIndicatorText != null ? speedIndicatorText.text : string.Empty;
 
         private void Start()
         {
@@ -1040,6 +1043,7 @@ namespace CultistTech.Runtime.UI
 
             _timeControl.TogglePause();
             RefreshTimeControlButtonLabels();
+            timePassesView?.SetPaused(_timeControl.IsPaused);
             SetStatus(_timeControl.IsPaused ? "Simulation paused." : "Simulation resumed.");
         }
 
@@ -1297,6 +1301,7 @@ namespace CultistTech.Runtime.UI
             }
 
             timePassesView?.Initialize(this, _content);
+            timePassesView?.SetPaused(IsSimulationPaused);
             investigationView?.Initialize(this, _content, FindStationByVerbId("investigation"));
             worldPanelView?.SetVisible(_content.GetWorld().showWorldPanel);
             _worldLoopSystem?.Update(0f);
@@ -1614,6 +1619,7 @@ namespace CultistTech.Runtime.UI
                 _seededRng?.ApplyState(payload?.rngState);
                 _timeControl?.ImportState(payload?.timeControl);
                 RefreshTimeControlButtonLabels();
+                timePassesView?.SetPaused(IsSimulationPaused);
                 _pendingMagnetSpawns.Clear();
                 foreach (var station in stations)
                 {
@@ -2551,12 +2557,14 @@ namespace CultistTech.Runtime.UI
 
             if (speedButton == null)
             {
-                speedButton = CreateTimeControlButton(buttonsRow, "SpeedButton", "1x");
+                speedButton = CreateTimeControlButton(buttonsRow, "SpeedButton", "1×");
             }
             else
             {
                 speedButton.transform.SetParent(buttonsRow, false);
             }
+
+            EnsureSpeedIndicatorLabel(buttonsRow);
 
             if (resetButton == null)
             {
@@ -2675,6 +2683,58 @@ namespace CultistTech.Runtime.UI
             return buttonObject.GetComponent<Button>();
         }
 
+        private void EnsureSpeedIndicatorLabel(RectTransform parent)
+        {
+            if (parent == null)
+            {
+                return;
+            }
+
+            if (speedIndicatorText == null)
+            {
+                speedIndicatorText = parent.GetComponentsInChildren<TMP_Text>(true)
+                    .FirstOrDefault(item => item != null && item.name.Equals("SpeedIndicatorText", StringComparison.Ordinal));
+            }
+
+            if (speedIndicatorText == null)
+            {
+                var textObject = new GameObject(
+                    "SpeedIndicatorText",
+                    typeof(RectTransform),
+                    typeof(TextMeshProUGUI),
+                    typeof(LayoutElement));
+                var rect = textObject.GetComponent<RectTransform>();
+                rect.SetParent(parent, false);
+                rect.anchorMin = new Vector2(0f, 0.5f);
+                rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                rect.sizeDelta = new Vector2(112f, 32f);
+
+                var layout = textObject.GetComponent<LayoutElement>();
+                layout.minWidth = 104f;
+                layout.preferredWidth = 112f;
+                layout.minHeight = 28f;
+                layout.preferredHeight = 32f;
+                layout.flexibleWidth = 0f;
+                layout.flexibleHeight = 0f;
+
+                speedIndicatorText = textObject.GetComponent<TextMeshProUGUI>();
+                speedIndicatorText.alignment = TextAlignmentOptions.Center;
+                speedIndicatorText.textWrappingMode = TextWrappingModes.NoWrap;
+                speedIndicatorText.enableAutoSizing = true;
+                speedIndicatorText.fontSizeMin = 10f;
+                speedIndicatorText.fontSizeMax = 20f;
+                speedIndicatorText.overflowMode = TextOverflowModes.Overflow;
+                speedIndicatorText.margin = new Vector4(6f, 4f, 6f, 4f);
+                speedIndicatorText.color = new Color(0.86f, 0.93f, 0.99f, 0.98f);
+                speedIndicatorText.raycastTarget = false;
+            }
+            else if (speedIndicatorText.transform.parent != parent)
+            {
+                speedIndicatorText.transform.SetParent(parent, false);
+            }
+        }
+
         private void RefreshTimeControlButtonLabels()
         {
             if (_timeControl == null)
@@ -2683,7 +2743,24 @@ namespace CultistTech.Runtime.UI
             }
 
             SetButtonLabel(pauseButton, _timeControl.IsPaused ? "Resume" : "Pause");
-            SetButtonLabel(speedButton, $"{_timeControl.CurrentScale:0.#}x");
+            var speedText = FormatSpeedScale(_timeControl.CurrentScale);
+            SetButtonLabel(speedButton, speedText);
+            if (speedIndicatorText != null)
+            {
+                speedIndicatorText.text = $"Speed {speedText}";
+            }
+        }
+
+        internal static string FormatSpeedScale(float scale)
+        {
+            var clamped = Mathf.Max(0f, scale);
+            var rounded = Mathf.Round(clamped);
+            if (Mathf.Abs(clamped - rounded) <= 0.001f)
+            {
+                return $"{Mathf.Max(0, Mathf.RoundToInt(rounded))}×";
+            }
+
+            return $"{clamped:0.#}×";
         }
 
         private static void SetButtonLabel(Button button, string text)
@@ -2782,6 +2859,7 @@ namespace CultistTech.Runtime.UI
                 speedIndex = 0
             });
             RefreshTimeControlButtonLabels();
+            timePassesView?.SetPaused(IsSimulationPaused);
             endingOverlayPanel?.ResetDisplayState();
             RefreshEndingOverlay();
             _isLossFrozen = HasTableTag("loss") || (_runLoopSystem != null && _runLoopSystem.IsEndingActive);
