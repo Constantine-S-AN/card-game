@@ -15,18 +15,18 @@
 ## Auto Status (generated)
 
 - 当前 Milestone: **M5**
-- 当前分支: `codex/m5-t20-influence-merge-save-state`
+- 当前分支: `codex/t21-challenge-ui-success-rate`
 - 最近提交: `5ae929a`
-- 最近一次绿色检查: `2026-02-27 11:29:57 CST`
-- 当前 NEXT（唯一）：**T21**
-- 看板统计：DONE `20` / TODO `4`
-- 面板更新时间: `2026-02-27 11:29:57 CST`
+- 最近一次绿色检查: `2026-02-28 01:38:14 CST`
+- 当前 NEXT（唯一）：**T22**
+- 看板统计：DONE `21` / TODO `3`
+- 面板更新时间: `2026-02-28 01:38:14 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed (validate_content.log) |
-| EditMode tests | ✅ | 105/105 passed (editmode_results_t20.xml) |
+| EditMode tests | ✅ | 107/107 passed (editmode_results_t21.xml) |
 | PlayMode tests | ✅ | 7/7 passed (playmode_results_t17.xml) |
 | Determinism Golden | ✅ | 1 passed (editmode_results_t15.xml) |
 <!-- AUTOSTATUS:END -->
@@ -94,7 +94,7 @@
 | T18 | DONE | P2 | M2–M5 | Deck Gating by loss/threat（loss tag 冻结 deck） | Codex | DeckManager.Update 前置 gating：loss/trouble/raid + Ending/调查态 |
 | T19 | DONE | P2 | M4 | Induces 节流（global cap / per-card cooldown） | Codex | enqueue 前节流检查 + SaveData 持久化 throttle 状态 |
 | T20 | DONE | P3 | M3 | InfluenceMerge scanCountdownSec 序列化 | Codex | SaveData 持久化 countdown + InfluenceMergeSystem ApplySaveState |
-| T21 | TODO | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | StationView/PreviewPanel 展示 challengeSuccessRate |
+| T21 | DONE | P3 | M4 | Challenge UI（Preview 成功率显示 %） | Codex | `StationView.BuildLegacyPreviewText` 显示 `Success: XX%`（调用 `BuildChallengeSuccessPreviewText`） |
 | T22 | TODO | P3 | M4–M5 | core/mod/patch layer（extends/$append/$add/$remove） | Codex | VISION §4 内容层扩展基础 |
 | T23 | TODO | P3 | M2 | Season Copy 完整测试覆盖 | Codex | VISION §I：copy 可消耗/本体不可消耗 |
 | T24 | TODO | P4 | M2 | Bootstrap Demo 一键 Reset 幂等 | Codex | VISION §A §O：Reset → 初始状态 |
@@ -243,3 +243,14 @@ cd ~/Desktop/project/card
 - 保存来源：`InfluenceMergeSystem.CreateSaveState()`（返回当前 `_scanCountdownSec`）。
 - 恢复路径：`TableRoot.ApplyLoadedPayload(...)` 调用 `InfluenceMergeSystem.ApplySaveState(...)`。
 - 兼容策略：当字段缺失（旧存档 -> `-1`）时，`ApplySaveState` 将 countdown 设为 `scanInterval`，避免读档后立刻扫描。
+
+# ✅ T21：Challenge UI（Preview 成功率显示 %）
+**Status**: DONE（P3）  
+**Priority**: P3  
+**Milestone**: M4  
+**Owner**: Codex
+
+## UI Note
+- 显示位置：`Assets/Scripts/Runtime/UI/StationView.cs` 的 `BuildLegacyPreviewText(...)`（同一 preview 文本块内新增一行）。
+- 格式：`Success: XX%`，百分比来自 `RecipePreviewResult.challengeSuccessRate`，按 `Mathf.RoundToInt(rate * 100f)` 四舍五入。
+- 规则：仅当匹配 recipe 含 `challenges` 时显示；无 challenge 时不显示该行。

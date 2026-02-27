@@ -2083,19 +2083,40 @@ namespace CultistTech.Runtime.UI
 
             var outputText = BuildOutputSummary(preview);
             var recipeLabel = preview.bestMatchRecipeId;
-            if (_tableRoot.Content.TryGetRecipe(preview.bestMatchRecipeId, out var recipe)
-                && !string.IsNullOrWhiteSpace(recipe.label))
+            var hasChallenges = false;
+            if (_tableRoot.Content.TryGetRecipe(preview.bestMatchRecipeId, out var recipe))
             {
-                recipeLabel = $"{recipe.label} ({recipe.id})";
+                if (!string.IsNullOrWhiteSpace(recipe.label))
+                {
+                    recipeLabel = $"{recipe.label} ({recipe.id})";
+                }
+
+                hasChallenges = recipe.challenges != null && recipe.challenges.Count > 0;
             }
 
+            var challengeSuccessText = BuildChallengeSuccessPreviewText(hasChallenges, preview.challengeSuccessRate);
+            var challengeLine = string.IsNullOrWhiteSpace(challengeSuccessText)
+                ? string.Empty
+                : $"\n{challengeSuccessText}";
             var hints = preview.hints != null && preview.hints.Count > 0
                 ? $"\n{string.Join(" | ", preview.hints)}"
                 : string.Empty;
             var outputHeading = preview.predictedOutputs != null && preview.predictedOutputs.Count > 1
                 ? "可能产出（按权重单选）"
                 : "预计产出";
-            return $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{hints}";
+            return $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{challengeLine}{hints}";
+        }
+
+        public static string BuildChallengeSuccessPreviewText(bool hasChallenges, float challengeSuccessRate)
+        {
+            if (!hasChallenges)
+            {
+                return string.Empty;
+            }
+
+            var rate = Mathf.Clamp01(challengeSuccessRate);
+            var percentage = Mathf.RoundToInt(rate * 100f);
+            return $"Success: {percentage}%";
         }
 
         private string BuildSituationPreview(SituationDefinition definition)
