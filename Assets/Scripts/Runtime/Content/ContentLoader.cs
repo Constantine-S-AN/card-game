@@ -39,6 +39,7 @@ namespace CultistTech.Runtime.Content
             public string operation = string.Empty;
             public string note = string.Empty;
             public string snapshotJson = string.Empty;
+            public string deletedByPackageId = string.Empty;
         }
 
         public sealed class ContentMergeDebugReport
@@ -88,6 +89,15 @@ namespace CultistTech.Runtime.Content
             var mergedLegacies = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var mergedEndings = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var mergedThreats = new Dictionary<string, JObject>(StringComparer.Ordinal);
+            var deletedCardIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedVerbIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedRecipeIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedDeckIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedMilestoneIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedSituationIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedLegacyIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedEndingIds = new HashSet<string>(StringComparer.Ordinal);
+            var deletedThreatIds = new HashSet<string>(StringComparer.Ordinal);
 
             var cardOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var verbOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -110,7 +120,8 @@ namespace CultistTech.Runtime.Content
                     cardOrigins,
                     errors,
                     contentRoot,
-                    "element");
+                    "element",
+                    deletedCardIds);
 
                 MergeJsonEntries(
                     package,
@@ -120,7 +131,8 @@ namespace CultistTech.Runtime.Content
                     verbOrigins,
                     errors,
                     contentRoot,
-                    "verb");
+                    "verb",
+                    deletedVerbIds);
 
                 MergeJsonEntries(
                     package,
@@ -130,7 +142,8 @@ namespace CultistTech.Runtime.Content
                     recipeOrigins,
                     errors,
                     contentRoot,
-                    "recipe");
+                    "recipe",
+                    deletedRecipeIds);
 
                 MergeJsonEntries(
                     package,
@@ -140,7 +153,8 @@ namespace CultistTech.Runtime.Content
                     deckOrigins,
                     errors,
                     contentRoot,
-                    "deck");
+                    "deck",
+                    deletedDeckIds);
 
                 MergeJsonEntries(
                     package,
@@ -150,7 +164,8 @@ namespace CultistTech.Runtime.Content
                     milestoneOrigins,
                     errors,
                     contentRoot,
-                    "milestone");
+                    "milestone",
+                    deletedMilestoneIds);
 
                 MergeJsonEntries(
                     package,
@@ -160,7 +175,8 @@ namespace CultistTech.Runtime.Content
                     situationOrigins,
                     errors,
                     contentRoot,
-                    "situation");
+                    "situation",
+                    deletedSituationIds);
 
                 MergeJsonEntries(
                     package,
@@ -170,7 +186,8 @@ namespace CultistTech.Runtime.Content
                     legacyOrigins,
                     errors,
                     contentRoot,
-                    "legacy");
+                    "legacy",
+                    deletedLegacyIds);
 
                 MergeJsonEntries(
                     package,
@@ -180,7 +197,8 @@ namespace CultistTech.Runtime.Content
                     endingOrigins,
                     errors,
                     contentRoot,
-                    "ending");
+                    "ending",
+                    deletedEndingIds);
 
                 MergeJsonEntries(
                     package,
@@ -190,7 +208,8 @@ namespace CultistTech.Runtime.Content
                     threatOrigins,
                     errors,
                     contentRoot,
-                    "threat");
+                    "threat",
+                    deletedThreatIds);
 
                 MergeLocalization(package, localizationZh, errors, contentRoot);
             }
@@ -349,6 +368,12 @@ namespace CultistTech.Runtime.Content
             for (var index = filteredSteps.Count - 1; index >= 0; index -= 1)
             {
                 var step = filteredSteps[index];
+                if (step.operation.Equals("deleted", StringComparison.Ordinal))
+                {
+                    result.finalJson = "<deleted>";
+                    return result;
+                }
+
                 if (step.operation.Equals("disabled", StringComparison.Ordinal))
                 {
                     result.finalJson = "<disabled>";
@@ -571,6 +596,7 @@ namespace CultistTech.Runtime.Content
             var merged = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var baseSnapshot = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var touchedByPackages = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var deletedByPackage = new Dictionary<string, string>(StringComparer.Ordinal);
 
             for (var packageIndex = 0; packageIndex < packages.Count; packageIndex += 1)
             {
@@ -625,6 +651,28 @@ namespace CultistTech.Runtime.Content
                             packageId = package.packageId,
                             file = ToRelativePath(contentRoot, path)
                         };
+
+                        if (incomingEntry.Value<bool?>("deleted") == true)
+                        {
+                            merged.Remove(id);
+                            deletedByPackage[id] = package.packageId;
+                            step.operation = "deleted";
+                            step.note = "entry removed permanently";
+                            step.snapshotJson = string.Empty;
+                            step.deletedByPackageId = package.packageId;
+                            report.steps.Add(step);
+                            continue;
+                        }
+
+                        if (deletedByPackage.TryGetValue(id, out var deletedBy))
+                        {
+                            step.operation = "ignored";
+                            step.note = $"entry was deleted by {deletedBy}";
+                            step.snapshotJson = string.Empty;
+                            step.deletedByPackageId = deletedBy;
+                            report.steps.Add(step);
+                            continue;
+                        }
 
                         if (incomingEntry.Value<bool?>("disabled") == true)
                         {
@@ -700,7 +748,14 @@ namespace CultistTech.Runtime.Content
 
                 if (hasBase && !hasFinal)
                 {
-                    report.diffLines.Add($"{descriptor.typeName}:{id} disabled/removed by overlays");
+                    if (deletedByPackage.TryGetValue(id, out var deletedBy))
+                    {
+                        report.diffLines.Add($"{descriptor.typeName}:{id} deleted by overlays ({deletedBy})");
+                    }
+                    else
+                    {
+                        report.diffLines.Add($"{descriptor.typeName}:{id} disabled/removed by overlays");
+                    }
                     continue;
                 }
 
@@ -822,7 +877,8 @@ namespace CultistTech.Runtime.Content
             IDictionary<string, string> origins,
             ICollection<string> errors,
             string contentRoot,
-            string itemName)
+            string itemName,
+            ISet<string> deletedIds)
         {
             foreach (var path in EnumeratePackageJsonFiles(package))
             {
@@ -867,6 +923,23 @@ namespace CultistTech.Runtime.Content
                     if (!seenInFile.Add(id))
                     {
                         errors.Add($"{ToRelativePath(contentRoot, path)} entry '{id}': duplicated id in same file.");
+                        continue;
+                    }
+
+                    if (incomingEntry.Value<bool?>("deleted") == true)
+                    {
+                        merged.Remove(id);
+                        origins.Remove(id);
+                        if (deletedIds != null)
+                        {
+                            deletedIds.Add(id);
+                        }
+
+                        continue;
+                    }
+
+                    if (deletedIds != null && deletedIds.Contains(id))
+                    {
                         continue;
                     }
 
@@ -935,6 +1008,7 @@ namespace CultistTech.Runtime.Content
             working.Remove("extends");
             working.Remove("$extends");
             working.Remove("disabled");
+            working.Remove("deleted");
             return working;
         }
 
@@ -1008,7 +1082,8 @@ namespace CultistTech.Runtime.Content
             return fieldName.Equals("id", StringComparison.Ordinal)
                    || fieldName.Equals("extends", StringComparison.Ordinal)
                    || fieldName.Equals("$extends", StringComparison.Ordinal)
-                   || fieldName.Equals("disabled", StringComparison.Ordinal);
+                   || fieldName.Equals("disabled", StringComparison.Ordinal)
+                   || fieldName.Equals("deleted", StringComparison.Ordinal);
         }
 
         private static bool IsRootOperationField(string fieldName)
@@ -1538,6 +1613,7 @@ namespace CultistTech.Runtime.Content
             var mergedSeasons = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var seasonOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var deletedSeasonIds = new HashSet<string>(StringComparer.Ordinal);
             var hasAnySource = false;
 
             void MergeSeasonFile(string filePath)
@@ -1597,6 +1673,19 @@ namespace CultistTech.Runtime.Content
                     if (!seenInFile.Add(seasonId))
                     {
                         errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} seasons[{index}]: duplicated id '{seasonId}' in same file.");
+                        continue;
+                    }
+
+                    if (seasonObject.Value<bool?>("deleted") == true)
+                    {
+                        mergedSeasons.Remove(seasonId);
+                        seasonOrigins.Remove(seasonId);
+                        deletedSeasonIds.Add(seasonId);
+                        continue;
+                    }
+
+                    if (deletedSeasonIds.Contains(seasonId))
+                    {
                         continue;
                     }
 
@@ -1685,6 +1774,7 @@ namespace CultistTech.Runtime.Content
             var mergedGroups = new Dictionary<string, JObject>(StringComparer.Ordinal);
             var groupOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
             var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var deletedGroupIds = new HashSet<string>(StringComparer.Ordinal);
 
             var hasAnySource = false;
             void MergeInfluenceFile(string filePath)
@@ -1744,6 +1834,19 @@ namespace CultistTech.Runtime.Content
                     if (!seenInFile.Add(groupId))
                     {
                         errors.Add($"{ToRelativePath(contentRoot, normalizedPath)} influences[{index}]: duplicated group '{groupId}' in same file.");
+                        continue;
+                    }
+
+                    if (incomingGroup.Value<bool?>("deleted") == true)
+                    {
+                        mergedGroups.Remove(groupId);
+                        groupOrigins.Remove(groupId);
+                        deletedGroupIds.Add(groupId);
+                        continue;
+                    }
+
+                    if (deletedGroupIds.Contains(groupId))
+                    {
                         continue;
                     }
 

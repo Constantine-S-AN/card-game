@@ -84,6 +84,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string label = string.Empty;
         public List<string> triggerIfAnyTagsOnTable = new();
         public string situationId = string.Empty;
@@ -96,6 +97,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string label = string.Empty;
         public string description = string.Empty;
         public string icon = string.Empty;
@@ -117,6 +119,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string label = string.Empty;
         public string description = string.Empty;
         public float durationSec = 5f;
@@ -145,6 +148,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string verbId = string.Empty;
         public string label = string.Empty;
         public int priority;
@@ -264,6 +268,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string type = "cards";
         public string label = string.Empty;
         public float drawEverySec = 20f;
@@ -292,6 +297,8 @@ namespace CultistTech.Runtime.Model
     public sealed class LegacyDefinition
     {
         public string id = string.Empty;
+        public bool disabled;
+        public bool deleted;
         public string title = string.Empty;
         public string description = string.Empty;
         public List<LegacyStartEntry> startingElements = new();
@@ -308,6 +315,8 @@ namespace CultistTech.Runtime.Model
     public sealed class EndingDefinition
     {
         public string id = string.Empty;
+        public bool disabled;
+        public bool deleted;
         public string title = string.Empty;
         public string outcome = "loss";
         public string summaryText = string.Empty;
@@ -323,6 +332,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public Dictionary<string, int> requiresGlobalAspects = new();
         public List<string> unlockDeckIds = new();
         public List<string> unlockRecipeIds = new();
@@ -334,6 +344,7 @@ namespace CultistTech.Runtime.Model
     {
         public string id = string.Empty;
         public bool disabled;
+        public bool deleted;
         public string verbId = string.Empty;
         public bool requireInputToStart = true;
         public string startPhase = string.Empty;
@@ -575,6 +586,8 @@ namespace CultistTech.Runtime.Model
     public sealed class SeasonDefinition
     {
         public string id = string.Empty;
+        public bool disabled;
+        public bool deleted;
         public string label = string.Empty;
         public string icon = string.Empty;
         public List<string> tags = new() { "season" };
