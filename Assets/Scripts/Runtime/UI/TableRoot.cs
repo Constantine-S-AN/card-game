@@ -3324,7 +3324,7 @@ namespace CultistTech.Runtime.UI
                 return null;
             }
 
-            var overlayObject = new GameObject("EndingOverlayPanel", typeof(RectTransform), typeof(Image), typeof(EndingOverlayPanel));
+            var overlayObject = new GameObject("EndingOverlayPanel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup), typeof(EndingOverlayPanel));
             var overlayRect = overlayObject.GetComponent<RectTransform>();
             overlayRect.SetParent(root, false);
             overlayRect.anchorMin = Vector2.zero;
@@ -3421,7 +3421,7 @@ namespace CultistTech.Runtime.UI
             var restartButton = CreateOverlayActionButton(
                 buttonRowRect,
                 "RestartButton",
-                "Restart",
+                "Restart Run",
                 new Color(0.23f, 0.45f, 0.28f, 0.98f));
 
             var panel = overlayObject.GetComponent<EndingOverlayPanel>();

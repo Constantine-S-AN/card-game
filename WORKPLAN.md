@@ -41,12 +41,12 @@
 <!-- AUTOSTATUS:BEGIN -->
 ### Auto Status (generated)
 
-- 当前 Milestone: **M7**
-- 当前分支: `codex/m8-t28-hud-speed-pause`
-- 最近提交: `415c528`
-- 最近一次绿色检查: `2026-02-27 22:41Z`（T28 EditMode + PlayMode 全绿）
+- 当前 Milestone: **M8**
+- 当前分支: `codex/m8-t33-ending-overlay-polish`
+- 最近提交: `7db2e8b`
+- 最近一次绿色检查: `2026-02-27 22:57Z`（T33 EditMode + PlayMode 全绿）
 - 当前 NEXT（唯一）：**T30**
-- 看板统计：DONE `30` / TODO `3`（T30, T31, T33）
+- 看板统计：DONE `31` / TODO `2`（T30, T31）
 - 面板更新时间: `2026-02-27 UTC`
 
 | Check | Status | Note |
@@ -54,7 +54,7 @@
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
 | Validate Content | ✅ | passed |
 | EditMode tests | ✅ | 144/144 passed |
-| PlayMode tests | ✅ | 9/9 passed |
+| PlayMode tests | ✅ | 11/11 passed |
 | Determinism Golden | ✅ | 2/2 passed |
 <!-- AUTOSTATUS:END -->
 
@@ -111,7 +111,7 @@
 | T30 | TODO | P3 | M8 | Tooltip aspects 列表优化 | Codex | Tooltip 逐条显示 `key: value` + lifetime/stack 更可读 |
 | T31 | TODO | P3 | M8 | ValidateContent patch diff CLI 输出 | Codex | batch 输出 per-entry diff lines（patch ops 前后） |
 | T32 | DONE | P3 | M7 | Season-gated recipe 内容（calm/pressure 分路） | Codex | ✅ 已完成：新增 `study_calm_lore_consolidate`（`calm`）与 `study_pressure_lore_friction`（`pressure`）season-gated 配方，并补充 Season gate EditMode 测试 |
-| T33 | TODO | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | CanvasGroup alpha tween + outcome 视觉提示 |
+| T33 | DONE | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | ✅ 已完成：`EndingOverlayPanel.SetVisible(...)` + `EndingOverlayPanel.Update()` 使用 CanvasGroup 做 `0.6s`（unscaled）淡入；标题使用 `🏆/☠` outcome 前缀并区分胜负文案；overlay 可见时 `blocksRaycasts=true` 并聚焦 `Restart` |
 
 ---
 

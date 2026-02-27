@@ -209,6 +209,61 @@ namespace CultistTech.Tests.PlayMode
             AssertStarterSetPresent(SnapshotStarterCounts(_activeTableRoot));
         }
 
+        [UnityTest]
+        public IEnumerator PlayMode_EndingOverlay_FadesIn_AndBlocksRaycasts()
+        {
+            yield return LoadMainSceneAndWaitForTableRoot();
+
+            var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
+            RemoveCardsByTag(_activeTableRoot, "loss");
+
+            _activeTableRoot.SpawnCard("raid", Vector2.zero, sourceType: "playmode_test", sourceId: "t33_overlay_fade");
+            StepSimulation(_activeTableRoot, simDt: 1f, steps: 16);
+
+            Assert.AreEqual(RunState.Ending, runLoop.State);
+            Assert.AreEqual("arrested", runLoop.CurrentEndingId);
+
+            var overlay = GetPrivateField<EndingOverlayPanel>(_activeTableRoot, "endingOverlayPanel");
+            Assert.NotNull(overlay);
+            Assert.IsTrue(overlay.gameObject.activeSelf, "Ending overlay should be visible.");
+            Assert.IsTrue(overlay.IsBlockingRaycasts, "Ending overlay should block interactions behind it.");
+            StringAssert.StartsWith("☠ ", overlay.CurrentTitleText);
+
+            var maxWaitSec = Mathf.Max(0.8f, overlay.FadeInDurationSec + 0.25f);
+            var deadline = Time.realtimeSinceStartup + maxWaitSec;
+            while (Time.realtimeSinceStartup < deadline && overlay.CurrentAlpha < 0.95f)
+            {
+                yield return null;
+            }
+
+            Assert.GreaterOrEqual(overlay.CurrentAlpha, 0.95f, "Ending overlay alpha should reach full visibility.");
+            Assert.IsTrue(overlay.IsBlockingRaycasts, "Ending overlay should keep blocking raycasts while visible.");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayMode_EndingOverlay_ShowsOutcomeCue()
+        {
+            yield return LoadMainSceneAndWaitForTableRoot();
+
+            var runLoop = GetPrivateField<RunLoopSystem>(_activeTableRoot, "_runLoopSystem");
+            EnsureRunIsPlaying(_activeTableRoot, runLoop);
+            RemoveCardsByTag(_activeTableRoot, "loss");
+            RemoveCardsByTag(_activeTableRoot, "victory");
+
+            _activeTableRoot.SpawnCard("victory_mark", Vector2.zero, sourceType: "playmode_test", sourceId: "t33_overlay_outcome");
+            StepSimulation(_activeTableRoot, simDt: 1f, steps: 2);
+
+            Assert.AreEqual(RunState.Ending, runLoop.State);
+            Assert.AreEqual("ascension_minor", runLoop.CurrentEndingId);
+
+            var overlay = GetPrivateField<EndingOverlayPanel>(_activeTableRoot, "endingOverlayPanel");
+            Assert.NotNull(overlay);
+            Assert.IsTrue(overlay.gameObject.activeSelf, "Ending overlay should be visible.");
+            StringAssert.StartsWith("🏆 ", overlay.CurrentTitleText);
+            StringAssert.Contains("Ascension", overlay.CurrentTitleText);
+        }
+
         private IEnumerator LoadMainSceneAndWaitForTableRoot()
         {
             var loadOperation = LoadMainSceneForPlayMode();
