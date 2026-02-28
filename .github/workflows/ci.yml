@@ -1,0 +1,62 @@
+name: Unity CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unity-ci:
+    runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-6000.3.10f1-base-3
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      UNITY_BIN: /opt/unity/Editor/Unity
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure Logs dir
+        run: mkdir -p Logs
+
+      - name: Compile Check
+        run: ./scripts/compile_check.sh
+
+      - name: EditMode Tests
+        run: |
+          /opt/unity/Editor/Unity \
+            -batchmode -nographics -logFile Logs/ci_editmode.log \
+            -runTests -testPlatform EditMode \
+            -testResults Logs/ci_editmode_results.xml \
+            -projectPath "$(pwd)"
+
+      - name: PlayMode Tests
+        run: |
+          /opt/unity/Editor/Unity \
+            -batchmode -nographics -logFile Logs/ci_playmode.log \
+            -runTests -testPlatform PlayMode \
+            -testResults Logs/ci_playmode_results.xml \
+            -projectPath "$(pwd)"
+
+      - name: Validate Content
+        run: |
+          /opt/unity/Editor/Unity \
+            -batchmode -nographics -logFile Logs/ci_validate.log \
+            -projectPath "$(pwd)" \
+            -executeMethod CultistTech.Editor.ContentToolsMenu.ValidateContent
+
+      - name: Upload Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-logs
+          path: |
+            Logs/compile_check_report.txt
+            Logs/unity_compile_check_batch.log
+            Logs/ci_editmode.log
+            Logs/ci_editmode_results.xml
+            Logs/ci_playmode.log
+            Logs/ci_playmode_results.xml
+            Logs/ci_validate.log
