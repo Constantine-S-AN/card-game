@@ -127,6 +127,30 @@
       "decayTo": "stress"
     },
     {
+      "id": "mood_1",
+      "label": "Mood I",
+      "description": "A brief lift that fades if left unused.",
+      "icon": "icons/mood_1.png",
+      "tags": ["mood", "transient"],
+      "aspects": { "mood": 1 },
+      "stackable": true,
+      "maxStack": 12,
+      "lifetimeSec": 75,
+      "decayTo": ""
+    },
+    {
+      "id": "rumor_1",
+      "label": "Rumor I",
+      "description": "A thin thread of hearsay moving through the room.",
+      "icon": "icons/rumor_1.png",
+      "tags": ["rumor", "transient"],
+      "aspects": { "rumor": 1 },
+      "stackable": true,
+      "maxStack": 12,
+      "lifetimeSec": 105,
+      "decayTo": ""
+    },
+    {
       "id": "mystique_1",
       "label": "Thin Mystique",
       "description": "Rumor gathers around your work.",
