@@ -3298,8 +3298,7 @@ namespace CultistTech.Runtime.Content
                     continue;
                 }
 
-                if ((cardsById != null && cardsById.ContainsKey(id))
-                    || (seasonsById != null && seasonsById.ContainsKey(id)))
+                if (seasonsById != null && seasonsById.ContainsKey(id))
                 {
                     errors.Add($"{path}: id conflicts with existing element/season id '{id}'.");
                 }
