@@ -24,6 +24,11 @@ namespace CultistTech.Runtime.Content
         private const string EndingsFileName = "endings.json";
         private const string ThreatsFileName = "threats.json";
         public const int SupportedSchemaVersion = 1;
+        private static readonly HashSet<string> AllowedElementInfluenceIdOverlaps = new(StringComparer.Ordinal)
+        {
+            "mood_1",
+            "rumor_1"
+        };
 
         private sealed class PackageDescriptor
         {
@@ -3298,9 +3303,25 @@ namespace CultistTech.Runtime.Content
                     continue;
                 }
 
-                if (seasonsById != null && seasonsById.ContainsKey(id))
+                var conflictsWithSeason = seasonsById != null && seasonsById.ContainsKey(id);
+                if (conflictsWithSeason)
                 {
-                    errors.Add($"{path}: id conflicts with existing element/season id '{id}'.");
+                    // Never allow overlap with seasons (keeps original guardrail)
+                    errors.Add($"{path}: influence id '{id}' conflicts with existing season id '{id}'.");
+                }
+
+                var conflictsWithElement = cardsById != null && cardsById.ContainsKey(id);
+                if (conflictsWithElement)
+                {
+                    if (AllowedElementInfluenceIdOverlaps.Contains(id))
+                    {
+                        Debug.LogWarning(
+                            $"{path}: influence id '{id}' overlaps element id '{id}' (whitelisted compatibility overlap).");
+                    }
+                    else
+                    {
+                        errors.Add($"{path}: influence id '{id}' conflicts with existing element id '{id}'.");
+                    }
                 }
 
                 if (definition.tier <= 0)
