@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CultistTech.Runtime.Content;
 using CultistTech.Runtime.Model;
 using UnityEngine;
@@ -17,6 +16,7 @@ namespace CultistTech.Runtime.Systems
         private readonly Func<bool> _hasLossFlag;
         private readonly Func<Vector2> _spawnPosition;
         private readonly Func<string, Vector2, string, string, CardInstance> _spawnCard;
+        private readonly HashSet<string> _tableTagsBuffer = new(StringComparer.Ordinal);
 
         public WorldThreatSpawner(
             ContentDatabase content,
@@ -96,24 +96,31 @@ namespace CultistTech.Runtime.Systems
 
         private HashSet<string> CollectTagsOnTable()
         {
-            var tagsOnTable = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var card in _table.AllCards.OrderBy(item => item?.instanceId, StringComparer.Ordinal))
+            _tableTagsBuffer.Clear();
+            foreach (var card in _table.AllCards)
             {
                 if (card == null || !_content.ResolveCardLike(card.defId, out var definition))
                 {
                     continue;
                 }
 
-                foreach (var tag in definition.tags ?? new List<string>())
+                var tags = definition.tags;
+                if (tags == null)
                 {
+                    continue;
+                }
+
+                for (var index = 0; index < tags.Count; index += 1)
+                {
+                    var tag = tags[index];
                     if (!string.IsNullOrWhiteSpace(tag))
                     {
-                        tagsOnTable.Add(tag);
+                        _tableTagsBuffer.Add(tag);
                     }
                 }
             }
 
-            return tagsOnTable;
+            return _tableTagsBuffer;
         }
 
         private static bool HasAnyTag(HashSet<string> tagsOnTable, IReadOnlyList<string> tags)

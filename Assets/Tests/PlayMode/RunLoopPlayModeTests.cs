@@ -228,7 +228,7 @@ namespace CultistTech.Tests.PlayMode
             Assert.NotNull(overlay);
             Assert.IsTrue(overlay.gameObject.activeSelf, "Ending overlay should be visible.");
             Assert.IsTrue(overlay.IsBlockingRaycasts, "Ending overlay should block interactions behind it.");
-            StringAssert.StartsWith("☠ ", overlay.CurrentTitleText);
+            StringAssert.StartsWith("LOSS: ", overlay.CurrentTitleText);
 
             var maxWaitSec = Mathf.Max(0.8f, overlay.FadeInDurationSec + 0.25f);
             var deadline = Time.realtimeSinceStartup + maxWaitSec;
@@ -260,7 +260,7 @@ namespace CultistTech.Tests.PlayMode
             var overlay = GetPrivateField<EndingOverlayPanel>(_activeTableRoot, "endingOverlayPanel");
             Assert.NotNull(overlay);
             Assert.IsTrue(overlay.gameObject.activeSelf, "Ending overlay should be visible.");
-            StringAssert.StartsWith("🏆 ", overlay.CurrentTitleText);
+            StringAssert.StartsWith("WIN: ", overlay.CurrentTitleText);
             StringAssert.Contains("Ascension", overlay.CurrentTitleText);
         }
 

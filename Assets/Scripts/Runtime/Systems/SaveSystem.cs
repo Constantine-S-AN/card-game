@@ -11,6 +11,8 @@ namespace CultistTech.Runtime.Systems
     public sealed class SaveSystem
     {
         private const string SaveFileName = "cultist_save.json";
+        private const string SaveTempExtension = ".tmp";
+        private const string SaveBackupExtension = ".bak";
 
         private static readonly JsonSerializerSettings SaveJsonSettings = new()
         {
@@ -121,24 +123,37 @@ namespace CultistTech.Runtime.Systems
 
             var plainModel = CreatePlainJsonModel(saveData);
             var json = JsonConvert.SerializeObject(plainModel, SaveJsonSettings);
-            File.WriteAllText(SavePath, json);
+            WriteSaveAtomically(json);
             Debug.Log($"Saved game state to {SavePath}");
             _eventBus?.Publish(GameEventType.Save, $"Game saved to {SavePath}");
         }
 
         public bool Load()
         {
-            if (!File.Exists(SavePath))
+            var primaryPath = SavePath;
+            var backupPath = GetBackupPath(primaryPath);
+            var loadedPath = string.Empty;
+            SaveData saveData = null;
+
+            if (!File.Exists(primaryPath) && !File.Exists(backupPath))
             {
-                Debug.LogWarning($"No save file found at {SavePath}");
+                Debug.LogWarning($"No save file found at {primaryPath} or backup {backupPath}");
                 return false;
             }
 
-            var raw = File.ReadAllText(SavePath);
-            var saveData = JsonConvert.DeserializeObject<SaveData>(raw, SaveJsonSettings);
-            if (saveData == null)
+            if (TryReadSaveData(primaryPath, out saveData))
             {
-                Debug.LogError("Save file exists but failed to deserialize.");
+                loadedPath = primaryPath;
+            }
+            else if (TryReadSaveData(backupPath, out saveData))
+            {
+                loadedPath = backupPath;
+                Debug.LogWarning($"Recovered save data from backup '{backupPath}' after primary load failed.");
+                TryRestorePrimaryFromBackup(primaryPath, backupPath);
+            }
+            else
+            {
+                Debug.LogWarning($"Failed to load save data from '{primaryPath}' and backup '{backupPath}'.");
                 return false;
             }
 
@@ -186,9 +201,160 @@ namespace CultistTech.Runtime.Systems
             }
 
             _loadApplier?.Invoke(saveData);
-            Debug.Log($"Loaded game state from {SavePath}");
-            _eventBus?.Publish(GameEventType.Load, $"Game loaded from {SavePath}");
+            Debug.Log($"Loaded game state from {loadedPath}");
+            _eventBus?.Publish(GameEventType.Load, $"Game loaded from {loadedPath}");
             return true;
+        }
+
+        private bool TryReadSaveData(string path, out SaveData saveData)
+        {
+            saveData = null;
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                var raw = File.ReadAllText(path);
+                saveData = JsonConvert.DeserializeObject<SaveData>(raw, SaveJsonSettings);
+            }
+            catch (Exception exception) when (
+                exception is JsonException
+                || exception is IOException
+                || exception is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Failed to read save file '{path}': {exception.Message}");
+                return false;
+            }
+
+            if (saveData != null)
+            {
+                return true;
+            }
+
+            Debug.LogWarning($"Save file '{path}' failed to deserialize.");
+            return false;
+        }
+
+        private static string GetBackupPath(string savePath)
+        {
+            return $"{savePath}{SaveBackupExtension}";
+        }
+
+        private static void TryRestorePrimaryFromBackup(string savePath, string backupPath)
+        {
+            if (!File.Exists(backupPath))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Copy(backupPath, savePath, overwrite: true);
+            }
+            catch (Exception exception) when (
+                exception is IOException
+                || exception is UnauthorizedAccessException
+                || exception is NotSupportedException)
+            {
+                Debug.LogWarning($"Failed to restore primary save '{savePath}' from backup '{backupPath}': {exception.Message}");
+            }
+        }
+
+        private void WriteSaveAtomically(string json)
+        {
+            var savePath = SavePath;
+            var directoryPath = Path.GetDirectoryName(savePath);
+            if (!string.IsNullOrWhiteSpace(directoryPath))
+            {
+                Directory.CreateDirectory(directoryPath);
+            }
+
+            var tempPath = $"{savePath}.{Guid.NewGuid():N}{SaveTempExtension}";
+            var backupPath = GetBackupPath(savePath);
+            File.WriteAllText(tempPath, json);
+            var writeCompleted = false;
+
+            try
+            {
+                if (File.Exists(savePath))
+                {
+                    try
+                    {
+                        File.Replace(tempPath, savePath, backupPath);
+                        writeCompleted = true;
+                        return;
+                    }
+                    catch (Exception exception) when (
+                        exception is PlatformNotSupportedException
+                        || exception is NotSupportedException
+                        || exception is IOException
+                        || exception is UnauthorizedAccessException)
+                    {
+                        Debug.LogWarning(
+                            $"Atomic replace failed for save file '{savePath}', falling back to copy-write. {exception.Message}");
+                    }
+
+                    try
+                    {
+                        File.Copy(savePath, backupPath, overwrite: true);
+                    }
+                    catch (Exception backupException) when (
+                        backupException is IOException
+                        || backupException is UnauthorizedAccessException)
+                    {
+                        Debug.LogWarning(
+                            $"Failed to refresh backup save '{backupPath}' before fallback write: {backupException.Message}");
+                    }
+
+                    try
+                    {
+                        File.Copy(tempPath, savePath, overwrite: true);
+                        writeCompleted = true;
+                        return;
+                    }
+                    catch (Exception fallbackException) when (
+                        fallbackException is IOException
+                        || fallbackException is UnauthorizedAccessException
+                        || fallbackException is NotSupportedException)
+                    {
+                        Debug.LogError(
+                            $"Fallback save copy failed for '{savePath}': {fallbackException.Message}");
+                        if (File.Exists(backupPath))
+                        {
+                            try
+                            {
+                                File.Copy(backupPath, savePath, overwrite: true);
+                            }
+                            catch (Exception restoreException) when (
+                                restoreException is IOException
+                                || restoreException is UnauthorizedAccessException
+                                || restoreException is NotSupportedException)
+                            {
+                                Debug.LogError(
+                                    $"Failed to restore backup save '{backupPath}' after write failure: {restoreException.Message}");
+                            }
+                        }
+
+                        throw;
+                    }
+                }
+
+                File.Move(tempPath, savePath);
+                writeCompleted = true;
+            }
+            finally
+            {
+                if (writeCompleted && File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+                else if (!writeCompleted && File.Exists(tempPath))
+                {
+                    Debug.LogWarning($"Save write did not complete. Temporary save remains at '{tempPath}'.");
+                }
+            }
         }
 
         private int ResolveCardZOrder(CardInstance source, int fallbackOrder)

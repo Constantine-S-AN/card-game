@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using CultistTech.Runtime.Model;
 using TMPro;
 using UnityEngine;
@@ -15,10 +16,10 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private Button backButton;
         [SerializeField] private CanvasGroup overlayCanvasGroup;
         [SerializeField] private float fadeInDurationSec = 0.6f;
-        [SerializeField] private string winPrefix = "🏆 ";
-        [SerializeField] private string lossPrefix = "☠ ";
-        [SerializeField] private string winSubtitle = "Victory";
-        [SerializeField] private string lossSubtitle = "Defeat";
+        [SerializeField] private string winPrefix = "WIN: ";
+        [SerializeField] private string lossPrefix = "LOSS: ";
+        [SerializeField] private string winSubtitle = "胜利";
+        [SerializeField] private string lossSubtitle = "失败";
         [SerializeField] private Color titleDefaultColor = new(0.96f, 0.93f, 0.84f, 1f);
         [SerializeField] private Color titleWinColor = new(0.98f, 0.88f, 0.34f, 1f);
         [SerializeField] private Color titleLossColor = new(0.99f, 0.66f, 0.62f, 1f);
@@ -90,7 +91,7 @@ namespace CultistTech.Runtime.UI
         {
             var endingId = ending != null ? (ending.id ?? string.Empty) : string.Empty;
             var endingChanged = !string.Equals(_currentEndingId, endingId, StringComparison.Ordinal);
-            if (!string.Equals(_currentEndingId, endingId, StringComparison.Ordinal))
+            if (endingChanged)
             {
                 _currentEndingId = endingId;
             }
@@ -106,7 +107,7 @@ namespace CultistTech.Runtime.UI
             {
                 var rawTitle = ending != null && !string.IsNullOrWhiteSpace(ending.title)
                     ? ending.title
-                    : "Ending";
+                    : "结局";
                 var normalizedOutcome = NormalizeOutcome(ending != null ? ending.outcome : string.Empty);
                 titleText.text = $"{GetOutcomePrefix(normalizedOutcome)}{rawTitle}";
                 titleText.color = GetTitleColor(normalizedOutcome);
@@ -235,10 +236,10 @@ namespace CultistTech.Runtime.UI
         {
             if (string.Equals(outcome, "win", StringComparison.OrdinalIgnoreCase))
             {
-                return winPrefix;
+                return NormalizePrefix(winPrefix, "WIN: ");
             }
 
-            return lossPrefix;
+            return NormalizePrefix(lossPrefix, "LOSS: ");
         }
 
         private string GetOutcomeSubtitle(string outcome)
@@ -274,6 +275,31 @@ namespace CultistTech.Runtime.UI
             }
 
             return "loss";
+        }
+
+        private static string NormalizePrefix(string configuredPrefix, string fallbackPrefix)
+        {
+            if (string.IsNullOrWhiteSpace(configuredPrefix))
+            {
+                return fallbackPrefix;
+            }
+
+            for (var index = 0; index < configuredPrefix.Length; index += 1)
+            {
+                var character = configuredPrefix[index];
+                if (char.IsSurrogate(character))
+                {
+                    return fallbackPrefix;
+                }
+
+                var category = char.GetUnicodeCategory(character);
+                if (category == UnicodeCategory.OtherSymbol)
+                {
+                    return fallbackPrefix;
+                }
+            }
+
+            return configuredPrefix;
         }
     }
 }

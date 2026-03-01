@@ -9,6 +9,9 @@ namespace CultistTech.Runtime.Systems
 {
     public sealed class DeckManager
     {
+        private const int MaxTimedDrawBatchesPerDeckUpdate = 8;
+        private const int MaxBurstDrawCountPerBatch = 16;
+
         private sealed class DeckRuntime
         {
             public DeckDefinition definition;
@@ -43,6 +46,9 @@ namespace CultistTech.Runtime.Systems
         private readonly SeededRng _rng;
         private readonly GreedyScheduler _greedyScheduler = new();
         private readonly Dictionary<string, float> _deckWeightMultipliers = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _updateTableTagsBuffer = new(StringComparer.Ordinal);
+        private static readonly IReadOnlyDictionary<string, int> EmptyGlobalAspects =
+            new Dictionary<string, int>(StringComparer.Ordinal);
         private static readonly string[] BlockingSignalKeys = { "loss", "trouble", "raid" };
 
         public DeckManager(
@@ -192,7 +198,7 @@ namespace CultistTech.Runtime.Systems
 
         public void Update(float deltaTime)
         {
-            var tableCards = GetOrderedTableCards();
+            var tableCards = _tableCardsProvider?.Invoke() ?? _table.AllCards;
             if (IsDeckInjectionBlocked(tableCards))
             {
                 foreach (var runtime in _activeDecks)
@@ -203,8 +209,8 @@ namespace CultistTech.Runtime.Systems
                 return;
             }
 
-            var tableTags = BuildTableTagSet(tableCards);
-            var globalAspects = _globalAspectsProvider?.Invoke() ?? new Dictionary<string, int>();
+            var tableTags = BuildTableTagSet(tableCards, _updateTableTagsBuffer);
+            var globalAspects = _globalAspectsProvider?.Invoke() ?? EmptyGlobalAspects;
 
             foreach (var runtime in _activeDecks)
             {
@@ -220,7 +226,8 @@ namespace CultistTech.Runtime.Systems
                 runtime.statusReason = "enabled";
                 runtime.countdown -= Math.Max(0f, deltaTime) * Mathf.Max(0f, multiplier);
 
-                while (runtime.countdown <= 0f)
+                var processedBatches = 0;
+                while (runtime.countdown <= 0f && processedBatches < MaxTimedDrawBatchesPerDeckUpdate)
                 {
                     if (!TryExecuteTimedDraw(runtime))
                     {
@@ -229,6 +236,7 @@ namespace CultistTech.Runtime.Systems
                     }
 
                     runtime.countdown += GetDrawIntervalSec(runtime.definition);
+                    processedBatches += 1;
                 }
             }
         }
@@ -357,11 +365,17 @@ namespace CultistTech.Runtime.Systems
                 return false;
             }
 
-            plannedCount = allowBurst
-                ? _rng.NextInt(
-                    Mathf.Max(1, chosenEntry.min),
-                    Mathf.Max(Mathf.Max(1, chosenEntry.min), chosenEntry.max) + 1)
-                : 1;
+            if (allowBurst)
+            {
+                var minDrawCount = Mathf.Max(1, chosenEntry.min);
+                var maxDrawCount = Mathf.Max(minDrawCount, chosenEntry.max);
+                plannedCount = _rng.NextInt(minDrawCount, maxDrawCount + 1);
+                plannedCount = Mathf.Min(plannedCount, MaxBurstDrawCountPerBatch);
+            }
+            else
+            {
+                plannedCount = 1;
+            }
 
             if (runtime.definition.drawLimit > 0)
             {
@@ -554,7 +568,7 @@ namespace CultistTech.Runtime.Systems
         private bool IsDeckEnabled(DeckRuntime runtime, out string reason)
         {
             var tableTags = BuildTableTagSet();
-            var globalAspects = _globalAspectsProvider?.Invoke() ?? new Dictionary<string, int>();
+            var globalAspects = _globalAspectsProvider?.Invoke() ?? EmptyGlobalAspects;
             return IsDeckEnabled(runtime, tableTags, globalAspects, out reason);
         }
 
@@ -585,18 +599,22 @@ namespace CultistTech.Runtime.Systems
                 return false;
             }
 
-            foreach (var requirement in definition.enabledIfAllAspects ?? new Dictionary<string, int>())
+            var enabledAspectRequirements = definition.enabledIfAllAspects;
+            if (enabledAspectRequirements != null)
             {
-                globalAspects.TryGetValue(requirement.Key, out var value);
-                if (value < requirement.Value)
+                foreach (var requirement in enabledAspectRequirements)
                 {
-                    reason = $"needs {requirement.Key} >= {requirement.Value}";
-                    return false;
+                    globalAspects.TryGetValue(requirement.Key, out var value);
+                    if (value < requirement.Value)
+                    {
+                        reason = $"needs {requirement.Key} >= {requirement.Value}";
+                        return false;
+                    }
                 }
             }
 
-            var requiredAnyTags = definition.enabledIfAnyTagsOnTable ?? new List<string>();
-            if (requiredAnyTags.Count > 0)
+            var requiredAnyTags = definition.enabledIfAnyTagsOnTable;
+            if (requiredAnyTags != null && requiredAnyTags.Count > 0)
             {
                 var hasAny = requiredAnyTags.Any(tableTags.Contains);
                 if (!hasAny)
@@ -606,16 +624,19 @@ namespace CultistTech.Runtime.Systems
                 }
             }
 
-            var disabledTags = definition.disabledIfAnyTagsOnTable ?? new List<string>();
-            foreach (var tag in disabledTags)
+            var disabledTags = definition.disabledIfAnyTagsOnTable;
+            if (disabledTags != null)
             {
-                if (!tableTags.Contains(tag))
+                foreach (var tag in disabledTags)
                 {
-                    continue;
-                }
+                    if (!tableTags.Contains(tag))
+                    {
+                        continue;
+                    }
 
-                reason = $"paused by tag: {tag}";
-                return false;
+                    reason = $"paused by tag: {tag}";
+                    return false;
+                }
             }
 
             var multiplier = GetDeckWeightMultiplier(definition.id);
@@ -694,24 +715,19 @@ namespace CultistTech.Runtime.Systems
             return false;
         }
 
-        private IReadOnlyList<CardInstance> GetOrderedTableCards()
+        private HashSet<string> BuildTableTagSet(
+            IReadOnlyCollection<CardInstance> tableCards = null,
+            HashSet<string> reuseBuffer = null)
         {
-            var cards = _tableCardsProvider?.Invoke() ?? _table.AllCards;
+            var tagSet = reuseBuffer ?? new HashSet<string>(StringComparer.Ordinal);
+            tagSet.Clear();
+
+            var cards = tableCards ?? (_tableCardsProvider?.Invoke() ?? _table.AllCards);
             if (cards == null || cards.Count == 0)
             {
-                return Array.Empty<CardInstance>();
+                return tagSet;
             }
 
-            return cards
-                .Where(card => card != null)
-                .OrderBy(card => card.instanceId ?? string.Empty, StringComparer.Ordinal)
-                .ToList();
-        }
-
-        private HashSet<string> BuildTableTagSet(IReadOnlyCollection<CardInstance> orderedCards = null)
-        {
-            var tagSet = new HashSet<string>(StringComparer.Ordinal);
-            var cards = orderedCards ?? GetOrderedTableCards();
             foreach (var card in cards)
             {
                 if (card == null)
@@ -724,9 +740,19 @@ namespace CultistTech.Runtime.Systems
                     continue;
                 }
 
-                foreach (var tag in definition.tags ?? new List<string>())
+                var tags = definition.tags;
+                if (tags == null)
                 {
-                    tagSet.Add(tag);
+                    continue;
+                }
+
+                for (var index = 0; index < tags.Count; index += 1)
+                {
+                    var tag = tags[index];
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        tagSet.Add(tag);
+                    }
                 }
             }
 

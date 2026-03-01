@@ -20,7 +20,10 @@ namespace CultistTech.Tests.EditMode
         {
             var formatMethod = typeof(TableRoot).GetMethod(
                 "BuildTooltipAspectsSection",
-                StaticNonPublicBindingFlags);
+                StaticNonPublicBindingFlags,
+                binder: null,
+                types: new[] { typeof(IReadOnlyDictionary<string, int>), typeof(Func<string, bool>) },
+                modifiers: null);
             Assert.NotNull(formatMethod, "BuildTooltipAspectsSection reflection lookup failed.");
 
             var aspects = new Dictionary<string, int>(StringComparer.Ordinal)

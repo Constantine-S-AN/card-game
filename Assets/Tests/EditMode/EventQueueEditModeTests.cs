@@ -148,6 +148,30 @@ namespace CultistTech.Tests.EditMode
         }
 
         [Test]
+        public void EventQueue_ExecutedKeyHistory_IsBoundedAndPrunesOldest()
+        {
+            const int totalExecuted = 4200;
+            var queue = new PendingEventQueue();
+            for (var index = 0; index < totalExecuted; index += 1)
+            {
+                var key = $"cap:key:{index:D4}";
+                Assert.IsTrue(queue.Enqueue(BuildRunRecipeEvent(key, dueTick: 0, recipeId: "recipe_cap")));
+            }
+
+            var drained = queue.Drain(0, _ => true);
+            Assert.AreEqual(totalExecuted, drained);
+
+            var executed = queue.ExportExecutedKeys();
+            Assert.AreEqual(4096, executed.Count);
+            Assert.IsFalse(executed.Contains("cap:key:0000"));
+            Assert.IsTrue(executed.Contains($"cap:key:{totalExecuted - 1:D4}"));
+
+            Assert.IsTrue(
+                queue.Enqueue(BuildRunRecipeEvent("cap:key:0000", dueTick: 1, recipeId: "recipe_requeue")),
+                "Oldest pruned key should be allowed again.");
+        }
+
+        [Test]
         public void EventQueue_SaveDuringPending_DoesNotDoubleExecuteAfterLoad()
         {
             var queue = new PendingEventQueue();

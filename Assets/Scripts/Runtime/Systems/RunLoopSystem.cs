@@ -12,6 +12,7 @@ namespace CultistTech.Runtime.Systems
         private const string LossTag = "loss";
         private const string DreadCounterKey = "dreadCount";
         private const string FascinationCounterKey = "fascinationCount";
+        private const int MaxCyclesProcessedPerTick = 512;
 
         private readonly ContentDatabase _content;
         private readonly TableSystem _tableSystem;
@@ -26,6 +27,7 @@ namespace CultistTech.Runtime.Systems
         private int _fascinationCount;
         private bool _legacyStartApplied;
         private int _lastProcessedCycleCount;
+        private bool _didLogCycleCatchUpBudgetWarning;
 
         public event Action<EndingDefinition> EndingTriggered;
 
@@ -235,9 +237,13 @@ namespace CultistTech.Runtime.Systems
         private void ProcessWorldCycles(int currentCycleCount)
         {
             var normalizedCycleCount = Mathf.Max(0, currentCycleCount);
-            while (_lastProcessedCycleCount < normalizedCycleCount && _runState == RunState.Playing)
+            var processedCycles = 0;
+            while (_lastProcessedCycleCount < normalizedCycleCount
+                   && _runState == RunState.Playing
+                   && processedCycles < MaxCyclesProcessedPerTick)
             {
                 _lastProcessedCycleCount += 1;
+                processedCycles += 1;
                 if (TryConsumeOneCardByTag("dread"))
                 {
                     _dreadCount += 1;
@@ -249,6 +255,21 @@ namespace CultistTech.Runtime.Systems
                 }
 
                 TryTriggerCounterThresholdEndingsOnly();
+            }
+
+            if (_lastProcessedCycleCount < normalizedCycleCount && _runState == RunState.Playing)
+            {
+                if (!_didLogCycleCatchUpBudgetWarning)
+                {
+                    var remainingCycles = normalizedCycleCount - _lastProcessedCycleCount;
+                    Debug.LogWarning(
+                        $"RunLoop cycle catch-up budget hit ({MaxCyclesProcessedPerTick}); {remainingCycles} cycles deferred to later ticks.");
+                    _didLogCycleCatchUpBudgetWarning = true;
+                }
+            }
+            else
+            {
+                _didLogCycleCatchUpBudgetWarning = false;
             }
         }
 

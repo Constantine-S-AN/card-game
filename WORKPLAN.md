@@ -39,23 +39,23 @@
 
 ## 0) 项目状态面板
 <!-- AUTOSTATUS:BEGIN -->
-### Auto Status (generated)
+## Auto Status (generated)
 
-- 当前 Milestone: **M8**
-- 当前分支: `codex/m8-t31-validate-patch-diff`
-- 最近提交: `d26d409`
-- 最近一次绿色检查: `2026-02-27 23:38Z`（T31 EditMode + ValidateContent 全绿）
-- 当前 NEXT（唯一）：**None (M8 complete)**
-- 看板统计：DONE `33` / TODO `0`
-- 面板更新时间: `2026-02-27 UTC`
+- 当前 Milestone: **M7**
+- 当前分支: `release/m9-portfolio-pack` (dirty)
+- 最近提交: `6ae9737 Portfolio pack: README + docs + CI + release checklist`
+- 最近一次绿色检查: `2026-02-28 19:54:41 CST`
+- 当前 NEXT（唯一）：**N/A**
+- 看板统计：DONE `7` / TODO `0`
+- 面板更新时间: `2026-02-28 19:54:51 CST`
 
 | Check | Status | Note |
 |---|---|---|
 | compile_check | ✅ | errors=0 warnings=0 unity=0 |
-| Validate Content | ✅ | passed |
-| EditMode tests | ✅ | 146/146 passed |
-| PlayMode tests | ✅ | 11/11 passed |
-| Determinism Golden | ✅ | 2/2 passed |
+| Validate Content | ✅ | passed (validate_content.log) |
+| EditMode tests | ✅ | 156/156 passed (editmode_results.xml) |
+| PlayMode tests | ✅ | 11/11 passed (playmode_results_portfolio.xml) |
+| Determinism Golden | ✅ | 1 passed (editmode_results.xml) |
 <!-- AUTOSTATUS:END -->
 
 ---
@@ -111,7 +111,7 @@
 | T30 | DONE | P3 | M8 | Tooltip aspects 列表优化 | Codex | ✅ 已完成：Tooltip 显示排序后的 `Aspects` 多行列表（`key: value`）、`Lifetime: Ns`、`Stack: N`，并在显示时做屏幕边界 clamp |
 | T31 | DONE | P3 | M8 | ValidateContent patch diff CLI 输出 | Codex | ✅ 已完成：`ValidateContent` 在 batchmode 输出 `=== Content Patch Diff (...) ===`，按 `entryType/id/package` 稳定排序，包含 `op` + `before/after` 摘要并支持截断 |
 | T32 | DONE | P3 | M7 | Season-gated recipe 内容（calm/pressure 分路） | Codex | ✅ 已完成：新增 `study_calm_lore_consolidate`（`calm`）与 `study_pressure_lore_friction`（`pressure`）season-gated 配方，并补充 Season gate EditMode 测试 |
-| T33 | DONE | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | ✅ 已完成：`EndingOverlayPanel.SetVisible(...)` + `EndingOverlayPanel.Update()` 使用 CanvasGroup 做 `0.6s`（unscaled）淡入；标题使用 `🏆/☠` outcome 前缀并区分胜负文案；overlay 可见时 `blocksRaycasts=true` 并聚焦 `Restart` |
+| T33 | DONE | P3 | M8 | Ending overlay 淡入 + restart UX 优化 | Codex | ✅ 已完成：`EndingOverlayPanel.SetVisible(...)` + `EndingOverlayPanel.Update()` 使用 CanvasGroup 做 `0.6s`（unscaled）淡入；标题使用文本前缀 `WIN:/LOSS:`（emoji prefix 由 `NormalizePrefix` 过滤以保证字体/平台兼容）；overlay 可见时 `blocksRaycasts=true` 并聚焦 `Restart` |
 
 ---
 

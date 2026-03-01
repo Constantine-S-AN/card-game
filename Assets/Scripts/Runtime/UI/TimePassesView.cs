@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CultistTech.Runtime.Content;
 using CultistTech.Runtime.Model;
 using TMPro;
@@ -20,7 +21,7 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private Button spawnCopyButton;
         [SerializeField] private GameObject pauseOverlayRoot;
         [SerializeField] private TMP_Text pauseOverlayText;
-        [SerializeField] private string pauseOverlayLabel = "PAUSED ⏸";
+        [SerializeField] private string pauseOverlayLabel = "已暂停";
         [SerializeField] private Color slotIdleColor = new(0.62f, 0.62f, 0.62f, 0.92f);
         [SerializeField] private Color slotActiveColor = new(0.34f, 0.74f, 0.42f, 0.95f);
 
@@ -42,7 +43,7 @@ namespace CultistTech.Runtime.UI
             _baseScale = transform.localScale;
             if (titleText != null && string.IsNullOrWhiteSpace(titleText.text))
             {
-                titleText.text = "Time Passes";
+                titleText.text = "时光流逝";
             }
 
             if (spawnCopyButton != null)
@@ -94,9 +95,9 @@ namespace CultistTech.Runtime.UI
         {
             _tableRoot = tableRoot;
             _content = content;
-            if (titleText != null && string.IsNullOrWhiteSpace(titleText.text))
+            if (titleText != null)
             {
-                titleText.text = "Time Passes";
+                titleText.text = _tableRoot != null && _tableRoot.IsChineseLanguage ? "时光流逝" : "Time Passes";
             }
 
             EnsurePauseOverlay();
@@ -111,7 +112,7 @@ namespace CultistTech.Runtime.UI
 
             _currentSeasonId = season != null ? season.id ?? string.Empty : string.Empty;
             _currentSeasonLabel = season != null
-                ? (string.IsNullOrWhiteSpace(season.label) ? _currentSeasonId : season.label)
+                ? LocalizeSeasonLabel(_currentSeasonId, string.IsNullOrWhiteSpace(season.label) ? _currentSeasonId : season.label)
                 : string.Empty;
             _seasonCardInstanceId = state != null ? state.timePassesSeasonCardInstanceId ?? string.Empty : string.Empty;
             _remainingSec = Mathf.Max(0f, state != null ? state.remainingSec : 0f);
@@ -142,6 +143,28 @@ namespace CultistTech.Runtime.UI
         {
             _isPaused = paused;
             UpdatePauseOverlay();
+        }
+
+        public void RefreshLocalization()
+        {
+            if (titleText != null)
+            {
+                titleText.text = _tableRoot != null && _tableRoot.IsChineseLanguage ? "时光流逝" : "Time Passes";
+            }
+
+            if (!string.IsNullOrWhiteSpace(_currentSeasonId))
+            {
+                var fallback = _currentSeasonLabel;
+                if (_content != null && _content.TryGetSeasonById(_currentSeasonId, out var seasonDefinition) && seasonDefinition != null)
+                {
+                    fallback = string.IsNullOrWhiteSpace(seasonDefinition.label) ? _currentSeasonId : seasonDefinition.label;
+                }
+
+                _currentSeasonLabel = LocalizeSeasonLabel(_currentSeasonId, fallback);
+            }
+
+            UpdatePauseOverlay();
+            UpdateView();
         }
 
         public bool TryAttachSeasonCard(CardInstance instance, CardView cardView)
@@ -238,16 +261,24 @@ namespace CultistTech.Runtime.UI
 
         private void UpdateView()
         {
+            var isChinese = _tableRoot != null && _tableRoot.IsChineseLanguage;
+
             if (seasonText != null)
             {
-                seasonText.text = string.IsNullOrWhiteSpace(_currentSeasonLabel)
-                    ? "Season: (none)"
-                    : $"Season: {_currentSeasonLabel}";
+                seasonText.text = isChinese
+                    ? (string.IsNullOrWhiteSpace(_currentSeasonLabel)
+                        ? "季节：（无）"
+                        : $"季节：{_currentSeasonLabel}")
+                    : (string.IsNullOrWhiteSpace(_currentSeasonLabel)
+                        ? "Season: (none)"
+                        : $"Season: {_currentSeasonLabel}");
             }
 
             if (countdownText != null)
             {
-                countdownText.text = $"Remaining: {_remainingSec:00.0}s";
+                countdownText.text = isChinese
+                    ? $"剩余：{_remainingSec:00.0}秒"
+                    : $"Remaining: {_remainingSec:00.0}s";
             }
 
             if (countdownFill != null)
@@ -308,7 +339,10 @@ namespace CultistTech.Runtime.UI
 
             if (pauseOverlayText != null)
             {
-                pauseOverlayText.text = pauseOverlayLabel;
+                var isChinese = _tableRoot != null && _tableRoot.IsChineseLanguage;
+                pauseOverlayText.text = isChinese
+                    ? NormalizePauseLabel(pauseOverlayLabel, "已暂停")
+                    : "PAUSED";
             }
 
             if (pauseOverlayRoot.activeSelf != _isPaused)
@@ -325,6 +359,41 @@ namespace CultistTech.Runtime.UI
             }
 
             slotFrame.color = active ? slotActiveColor : slotIdleColor;
+        }
+
+        private string LocalizeSeasonLabel(string seasonId, string fallback)
+        {
+            if (_tableRoot == null)
+            {
+                return fallback;
+            }
+
+            return _tableRoot.LocalizeSeasonLabel(seasonId, fallback);
+        }
+
+        private static string NormalizePauseLabel(string configuredLabel, string fallbackLabel)
+        {
+            if (string.IsNullOrWhiteSpace(configuredLabel))
+            {
+                return fallbackLabel;
+            }
+
+            for (var index = 0; index < configuredLabel.Length; index += 1)
+            {
+                var character = configuredLabel[index];
+                if (char.IsSurrogate(character))
+                {
+                    return fallbackLabel;
+                }
+
+                var category = char.GetUnicodeCategory(character);
+                if (category == UnicodeCategory.OtherSymbol)
+                {
+                    return fallbackLabel;
+                }
+            }
+
+            return configuredLabel;
         }
     }
 }

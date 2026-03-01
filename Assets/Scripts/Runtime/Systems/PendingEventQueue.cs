@@ -13,9 +13,15 @@ namespace CultistTech.Runtime.Systems
 
     public sealed class PendingEventQueue
     {
+        private const int MaxRetainedExecutedKeys = 4096;
+
         private readonly List<PendingEvent> _pendingEvents = new();
         private readonly HashSet<string> _pendingKeys = new(StringComparer.Ordinal);
         private readonly HashSet<string> _executedKeys = new(StringComparer.Ordinal);
+        private readonly Queue<string> _executedKeyOrder = new();
+        private readonly List<PendingEvent> _dueEventsBuffer = new();
+        private readonly HashSet<string> _executedKeysThisDrain = new(StringComparer.Ordinal);
+        private static readonly IComparer<PendingEvent> DueEventComparer = Comparer<PendingEvent>.Create(ComparePendingEvents);
 
         public bool Enqueue(PendingEvent pendingEvent)
         {
@@ -42,17 +48,32 @@ namespace CultistTech.Runtime.Systems
             }
 
             var normalizedCurrentTick = Mathf.Max(0, currentTick);
-            var dueEvents = _pendingEvents
-                .Where(item => item != null && item.dueTick <= normalizedCurrentTick)
-                .OrderBy(item => item.dueTick)
-                .ThenBy(item => item.key, StringComparer.Ordinal)
-                .ThenBy(item => item.type, StringComparer.Ordinal)
-                .ToList();
+            _dueEventsBuffer.Clear();
+            _executedKeysThisDrain.Clear();
+            for (var index = 0; index < _pendingEvents.Count; index += 1)
+            {
+                var pending = _pendingEvents[index];
+                if (pending == null || string.IsNullOrWhiteSpace(pending.key) || pending.dueTick > normalizedCurrentTick)
+                {
+                    continue;
+                }
+
+                _dueEventsBuffer.Add(pending);
+            }
+
+            if (_dueEventsBuffer.Count == 0)
+            {
+                return 0;
+            }
+
+            _dueEventsBuffer.Sort(DueEventComparer);
 
             var processedCount = 0;
-            foreach (var pendingEvent in dueEvents)
+            foreach (var pendingEvent in _dueEventsBuffer)
             {
-                if (pendingEvent == null || string.IsNullOrWhiteSpace(pendingEvent.key))
+                if (pendingEvent == null
+                    || string.IsNullOrWhiteSpace(pendingEvent.key)
+                    || _executedKeysThisDrain.Contains(pendingEvent.key))
                 {
                     continue;
                 }
@@ -73,12 +94,22 @@ namespace CultistTech.Runtime.Systems
                     continue;
                 }
 
-                _pendingEvents.RemoveAll(item => item != null && item.key.Equals(pendingEvent.key, StringComparison.Ordinal));
                 _pendingKeys.Remove(pendingEvent.key);
-                _executedKeys.Add(pendingEvent.key);
+                RecordExecutedKey(pendingEvent.key);
+                _executedKeysThisDrain.Add(pendingEvent.key);
                 processedCount += 1;
             }
 
+            if (_executedKeysThisDrain.Count > 0)
+            {
+                _pendingEvents.RemoveAll(item =>
+                    item != null
+                    && !string.IsNullOrWhiteSpace(item.key)
+                    && _executedKeysThisDrain.Contains(item.key));
+            }
+
+            _dueEventsBuffer.Clear();
+            _executedKeysThisDrain.Clear();
             return processedCount;
         }
 
@@ -95,9 +126,8 @@ namespace CultistTech.Runtime.Systems
 
         public List<string> ExportExecutedKeys()
         {
-            return _executedKeys
-                .Where(item => !string.IsNullOrWhiteSpace(item))
-                .OrderBy(item => item, StringComparer.Ordinal)
+            return _executedKeyOrder
+                .Where(item => !string.IsNullOrWhiteSpace(item) && _executedKeys.Contains(item))
                 .ToList();
         }
 
@@ -106,13 +136,14 @@ namespace CultistTech.Runtime.Systems
             _pendingEvents.Clear();
             _pendingKeys.Clear();
             _executedKeys.Clear();
+            _executedKeyOrder.Clear();
 
             foreach (var executedKey in executedKeys ?? Array.Empty<string>())
             {
                 var normalizedKey = NormalizeKey(executedKey);
                 if (normalizedKey.Length > 0)
                 {
-                    _executedKeys.Add(normalizedKey);
+                    RecordExecutedKey(normalizedKey);
                 }
             }
 
@@ -130,6 +161,21 @@ namespace CultistTech.Runtime.Systems
 
                 _pendingEvents.Add(normalized);
                 _pendingKeys.Add(normalized.key);
+            }
+        }
+
+        private void RecordExecutedKey(string key)
+        {
+            if (!_executedKeys.Add(key))
+            {
+                return;
+            }
+
+            _executedKeyOrder.Enqueue(key);
+            while (_executedKeyOrder.Count > MaxRetainedExecutedKeys)
+            {
+                var expiredKey = _executedKeyOrder.Dequeue();
+                _executedKeys.Remove(expiredKey);
             }
         }
 
@@ -188,6 +234,38 @@ namespace CultistTech.Runtime.Systems
                 situationId = source.situationId ?? string.Empty,
                 stageKey = source.stageKey ?? string.Empty
             };
+        }
+
+        private static int ComparePendingEvents(PendingEvent left, PendingEvent right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return 0;
+            }
+
+            if (left == null)
+            {
+                return 1;
+            }
+
+            if (right == null)
+            {
+                return -1;
+            }
+
+            var dueTickCompare = left.dueTick.CompareTo(right.dueTick);
+            if (dueTickCompare != 0)
+            {
+                return dueTickCompare;
+            }
+
+            var keyCompare = string.Compare(left.key, right.key, StringComparison.Ordinal);
+            if (keyCompare != 0)
+            {
+                return keyCompare;
+            }
+
+            return string.Compare(left.type, right.type, StringComparison.Ordinal);
         }
     }
 }
