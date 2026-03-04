@@ -16,6 +16,27 @@ namespace CultistTech.Runtime.UI
     [DisallowMultipleComponent]
     public sealed class TableRoot : MonoBehaviour
     {
+        private const string TutorialLegacyId = "tutorial";
+        private const float TutorialGuideScaleMin = 0.75f;
+        private const float TutorialGuideScaleMax = 1.6f;
+        private const float TutorialGuideScaleStep = 0.1f;
+        private const float TutorialGuideMinWidth = 320f;
+        private const float TutorialGuideMinHeight = 188f;
+        private const float TutorialGuideMaxWidth = 920f;
+        private const float TutorialGuideMaxHeight = 680f;
+        private const float StationPanelMinWidth = 260f;
+        private const float StationPanelMinHeight = 180f;
+        private const float StationPanelMaxWidth = 980f;
+        private const float StationPanelMaxHeight = 620f;
+        private const float CardQuickDescriptionLeftMargin = 12f;
+        private const float CardQuickDescriptionTopMarginDefault = 112f;
+        private const float CardQuickDescriptionVerticalGapFromTimeText = 10f;
+        private const float CardQuickDescriptionMinWidth = 340f;
+        private const float CardQuickDescriptionMaxWidth = 620f;
+        private const float UiDynamicPixelsPerUnit = 3f;
+        private const float UiMinReadableAutoFontSize = 11f;
+        private const float UiMinReadableFixedFontSize = 10f;
+
         private static readonly IReadOnlyDictionary<string, int> EmptyGlobalAspects =
             new Dictionary<string, int>(StringComparer.Ordinal);
         private static readonly IReadOnlyList<string> EmptyCardTags = Array.Empty<string>();
@@ -64,7 +85,8 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private float dayDurationSec = 60f;
 
         [Header("Display")]
-        [SerializeField] private bool applyDisplayEnhancementsOnStart;
+        [SerializeField] private bool applyDisplayEnhancementsOnStart = true;
+        [SerializeField] private bool applyTextClarityEnhancementsOnStart = true;
 
         [Header("Log")]
         [SerializeField] private LogPanel logPanel;
@@ -126,6 +148,25 @@ namespace CultistTech.Runtime.UI
         private RectTransform _legacySelectionPanelRoot;
         private RectTransform _legacySelectionListRoot;
         private readonly List<LegacySelectionEntryView> _legacySelectionEntries = new();
+        private RectTransform _tutorialGuidePanelRoot;
+        private TMP_Text _tutorialGuideTitleText;
+        private TMP_Text _tutorialGuideBodyText;
+        private TMP_Text _tutorialGuideScaleValueText;
+        private Button _tutorialGuideScaleDownButton;
+        private Button _tutorialGuideScaleUpButton;
+        private RectTransform _tutorialStationHighlightRoot;
+        private Image _tutorialStationHighlightGlowImage;
+        private Image _tutorialStationHighlightTopEdgeImage;
+        private Image _tutorialStationHighlightBottomEdgeImage;
+        private Image _tutorialStationHighlightLeftEdgeImage;
+        private Image _tutorialStationHighlightRightEdgeImage;
+        private RectTransform _tutorialCardHighlightsRoot;
+        private readonly Dictionary<string, TutorialCardHighlightView> _tutorialCardHighlightViews = new(StringComparer.Ordinal);
+        private readonly List<CardView> _tutorialCardHighlightTargetsBuffer = new();
+        private int _tutorialProgressBaseline;
+        private bool _tutorialProgressBaselineInitialized;
+        private float _tutorialGuideScale = 1f;
+        private float _tutorialStationHighlightPulseSec;
         private RectTransform _mainMenuPanelRoot;
         private TMP_Text _mainMenuTitleText;
         private TMP_Text _mainMenuHintText;
@@ -157,6 +198,293 @@ namespace CultistTech.Runtime.UI
             public Button button;
             public Image background;
             public TMP_Text label;
+        }
+
+        private sealed class TutorialCardHighlightView
+        {
+            public RectTransform root;
+            public Image glow;
+            public Image top;
+            public Image bottom;
+            public Image left;
+            public Image right;
+        }
+
+        private sealed class RectTransformInteractionHandle : MonoBehaviour,
+            IBeginDragHandler,
+            IDragHandler,
+            IEndDragHandler
+        {
+            public enum InteractionMode
+            {
+                Move = 0,
+                ResizeBottomRight = 1
+            }
+
+            private const float DefaultMaxDimension = 4096f;
+
+            private RectTransform _target;
+            private RectTransform _boundary;
+            private InteractionMode _mode;
+            private float _minWidth;
+            private float _minHeight;
+            private float _maxWidth;
+            private float _maxHeight;
+            private float _boundaryPadding;
+            private Vector2 _dragStartPointerLocal;
+            private Vector2 _dragStartAnchoredPosition;
+            private Vector2 _dragStartSize;
+            private bool _isDragging;
+
+            public void Configure(
+                RectTransform target,
+                RectTransform boundary,
+                InteractionMode mode,
+                float minWidth,
+                float minHeight,
+                float maxWidth,
+                float maxHeight,
+                float boundaryPadding)
+            {
+                _target = target;
+                _boundary = boundary;
+                _mode = mode;
+                _minWidth = Mathf.Max(80f, minWidth);
+                _minHeight = Mathf.Max(60f, minHeight);
+                _maxWidth = Mathf.Max(_minWidth, maxWidth > 0f ? maxWidth : DefaultMaxDimension);
+                _maxHeight = Mathf.Max(_minHeight, maxHeight > 0f ? maxHeight : DefaultMaxDimension);
+                _boundaryPadding = Mathf.Max(0f, boundaryPadding);
+            }
+
+            public void OnBeginDrag(PointerEventData eventData)
+            {
+                if (_target == null || eventData == null)
+                {
+                    return;
+                }
+
+                TryEnableFreeformLayoutIfNeeded();
+
+                if (_mode == InteractionMode.Move)
+                {
+                    _target.SetAsLastSibling();
+                }
+
+                var targetParent = _target.parent as RectTransform;
+                if (targetParent == null
+                    || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        targetParent,
+                        eventData.position,
+                        eventData.pressEventCamera,
+                        out _dragStartPointerLocal))
+                {
+                    return;
+                }
+
+                _dragStartAnchoredPosition = _target.anchoredPosition;
+                _dragStartSize = _target.sizeDelta;
+                _isDragging = true;
+            }
+
+            public void OnDrag(PointerEventData eventData)
+            {
+                if (!_isDragging || _target == null || eventData == null)
+                {
+                    return;
+                }
+
+                var targetParent = _target.parent as RectTransform;
+                if (targetParent == null
+                    || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        targetParent,
+                        eventData.position,
+                        eventData.pressEventCamera,
+                        out var pointerLocal))
+                {
+                    return;
+                }
+
+                var delta = pointerLocal - _dragStartPointerLocal;
+                var boundaryRect = _boundary != null ? _boundary : targetParent;
+
+                if (_mode == InteractionMode.Move)
+                {
+                    var desiredPosition = _dragStartAnchoredPosition + delta;
+                    _target.anchoredPosition = ClampAnchoredPosition(
+                        _target,
+                        boundaryRect,
+                        desiredPosition,
+                        _boundaryPadding);
+                    return;
+                }
+
+                var scaleX = Mathf.Max(0.0001f, Mathf.Abs(_target.lossyScale.x));
+                var scaleY = Mathf.Max(0.0001f, Mathf.Abs(_target.lossyScale.y));
+                var widthDelta = delta.x / scaleX;
+                var heightDelta = -delta.y / scaleY;
+
+                var maxWidth = _maxWidth;
+                var maxHeight = _maxHeight;
+                if (boundaryRect != null)
+                {
+                    maxWidth = Mathf.Min(maxWidth, Mathf.Max(_minWidth, boundaryRect.rect.width - _boundaryPadding * 2f));
+                    maxHeight = Mathf.Min(maxHeight, Mathf.Max(_minHeight, boundaryRect.rect.height - _boundaryPadding * 2f));
+                }
+
+                var nextWidth = Mathf.Clamp(_dragStartSize.x + widthDelta, _minWidth, maxWidth);
+                var nextHeight = Mathf.Clamp(_dragStartSize.y + heightDelta, _minHeight, maxHeight);
+                var nextSize = new Vector2(nextWidth, nextHeight);
+
+                var pivot = _target.pivot;
+                var appliedWidthDelta = nextWidth - _dragStartSize.x;
+                var appliedHeightDelta = nextHeight - _dragStartSize.y;
+                var nextAnchoredPosition = _dragStartAnchoredPosition
+                                           + new Vector2(
+                                               pivot.x * appliedWidthDelta,
+                                               (pivot.y - 1f) * appliedHeightDelta);
+
+                _target.sizeDelta = nextSize;
+                _target.anchoredPosition = ClampAnchoredPosition(
+                    _target,
+                    boundaryRect,
+                    nextAnchoredPosition,
+                    _boundaryPadding);
+            }
+
+            public void OnEndDrag(PointerEventData eventData)
+            {
+                _isDragging = false;
+            }
+
+            private static Vector2 ClampAnchoredPosition(
+                RectTransform target,
+                RectTransform boundary,
+                Vector2 anchoredPosition,
+                float padding)
+            {
+                if (target == null || boundary == null)
+                {
+                    return anchoredPosition;
+                }
+
+                var targetRect = target.rect;
+                var boundaryRect = boundary.rect;
+                var leftExtent = targetRect.width * target.pivot.x;
+                var rightExtent = targetRect.width * (1f - target.pivot.x);
+                var bottomExtent = targetRect.height * target.pivot.y;
+                var topExtent = targetRect.height * (1f - target.pivot.y);
+
+                var minX = boundaryRect.xMin + leftExtent + padding;
+                var maxX = boundaryRect.xMax - rightExtent - padding;
+                var minY = boundaryRect.yMin + bottomExtent + padding;
+                var maxY = boundaryRect.yMax - topExtent - padding;
+
+                if (minX > maxX)
+                {
+                    anchoredPosition.x = (minX + maxX) * 0.5f;
+                }
+                else
+                {
+                    anchoredPosition.x = Mathf.Clamp(anchoredPosition.x, minX, maxX);
+                }
+
+                if (minY > maxY)
+                {
+                    anchoredPosition.y = (minY + maxY) * 0.5f;
+                }
+                else
+                {
+                    anchoredPosition.y = Mathf.Clamp(anchoredPosition.y, minY, maxY);
+                }
+
+                return anchoredPosition;
+            }
+
+            private void TryEnableFreeformLayoutIfNeeded()
+            {
+                if (_target == null)
+                {
+                    return;
+                }
+
+                var marker = _target.GetComponent<FreeformLayoutMarker>();
+                var currentParentRect = _target.parent as RectTransform;
+                var freeformParentRect = _boundary != null ? _boundary : currentParentRect;
+                if (marker != null
+                    && (freeformParentRect == null || ReferenceEquals(currentParentRect, freeformParentRect)))
+                {
+                    return;
+                }
+
+                if (currentParentRect == null || freeformParentRect == null)
+                {
+                    if (marker == null)
+                    {
+                        _target.gameObject.AddComponent<FreeformLayoutMarker>();
+                    }
+                    return;
+                }
+
+                var worldCorners = new Vector3[4];
+                _target.GetWorldCorners(worldCorners);
+
+                if (!_target.TryGetComponent<LayoutElement>(out var layoutElement))
+                {
+                    layoutElement = _target.gameObject.AddComponent<LayoutElement>();
+                }
+
+                layoutElement.ignoreLayout = true;
+
+                if (!ReferenceEquals(currentParentRect, freeformParentRect))
+                {
+                    _target.SetParent(freeformParentRect, worldPositionStays: true);
+                }
+
+                var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+                var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+                for (var i = 0; i < worldCorners.Length; i += 1)
+                {
+                    var localPoint = freeformParentRect.InverseTransformPoint(worldCorners[i]);
+                    min = Vector2.Min(min, localPoint);
+                    max = Vector2.Max(max, localPoint);
+                }
+
+                var size = new Vector2(
+                    Mathf.Max(1f, max.x - min.x),
+                    Mathf.Max(1f, max.y - min.y));
+                var center = (min + max) * 0.5f;
+
+                _target.anchorMin = new Vector2(0.5f, 0.5f);
+                _target.anchorMax = new Vector2(0.5f, 0.5f);
+                _target.pivot = new Vector2(0.5f, 0.5f);
+                _target.sizeDelta = size;
+                _target.anchoredPosition = center;
+                if (marker == null)
+                {
+                    _target.gameObject.AddComponent<FreeformLayoutMarker>();
+                }
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate(currentParentRect);
+                if (!ReferenceEquals(currentParentRect, freeformParentRect))
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(freeformParentRect);
+                }
+            }
+        }
+
+        private sealed class FreeformLayoutMarker : MonoBehaviour
+        {
+        }
+
+        private enum TutorialGuidePhase
+        {
+            Step1FirstStudy = 1,
+            Step2BuildProgress = 2,
+            Step3NeedLore = 3,
+            Step3NeedMystique = 4,
+            Step3NeedTool = 5,
+            Step4Ritual = 6,
+            Step5WaitEnding = 7
         }
 
         private enum MenuLanguage
@@ -276,6 +604,10 @@ namespace CultistTech.Runtime.UI
             HandleCardQuickDescriptionDismissInput();
             var unscaledDt = Time.unscaledDeltaTime;
             var simDt = _timeControl != null ? _timeControl.GetSimDt(unscaledDt) : Mathf.Max(0f, unscaledDt);
+            if (_runLoopSystem != null && _runLoopSystem.State != RunState.Playing)
+            {
+                simDt = 0f;
+            }
 
             _worldElapsedSec += Mathf.Max(0f, simDt);
             if (simDt > 0f)
@@ -290,6 +622,7 @@ namespace CultistTech.Runtime.UI
             UpdateTimeMarkerText();
             RefreshMainMenuPanel();
             RefreshLegacySelectionPanel();
+            RefreshTutorialGuidePanel();
         }
 
         private void TickWorldLoopStep(float simDt)
@@ -1258,7 +1591,7 @@ namespace CultistTech.Runtime.UI
                 {
                     _eventBus?.Publish(
                         GameEventType.CardSpawned,
-                        $"缺失：{missingDefinitionId}",
+                        IsChineseLanguage ? $"缺失：{missingDefinitionId}" : $"Missing: {missingDefinitionId}",
                         eventRecord =>
                         {
                             eventRecord.cardDefId = missingDefinitionId;
@@ -1326,7 +1659,9 @@ namespace CultistTech.Runtime.UI
             _timeControl.TogglePause();
             RefreshTimeControlButtonLabels();
             timePassesView?.SetPaused(_timeControl.IsPaused);
-            SetStatus(_timeControl.IsPaused ? "模拟已暂停。" : "模拟已继续。");
+            SetStatus(_timeControl.IsPaused
+                ? (IsChineseLanguage ? "模拟已暂停。" : "Simulation paused.")
+                : (IsChineseLanguage ? "模拟已继续。" : "Simulation resumed."));
         }
 
         public void CycleSimulationSpeed()
@@ -1462,7 +1797,7 @@ namespace CultistTech.Runtime.UI
         public void SaveGame()
         {
             _saveSystem?.Save();
-            SetStatus("游戏已保存。");
+            SetStatus(IsChineseLanguage ? "游戏已保存。" : "Game saved.");
         }
 
         public void LoadGame()
@@ -1473,7 +1808,9 @@ namespace CultistTech.Runtime.UI
             }
 
             var loaded = _saveSystem.Load();
-            SetStatus(loaded ? "游戏已读取。" : "未找到存档。");
+            SetStatus(loaded
+                ? (IsChineseLanguage ? "游戏已读取。" : "Game loaded.")
+                : (IsChineseLanguage ? "未找到存档。" : "Save not found."));
         }
 
         public void SpawnStarterCards()
@@ -1488,7 +1825,7 @@ namespace CultistTech.Runtime.UI
             SpawnCard("coin", GetStarterSpawnPosition("coin"), sourceType: "starter", sourceId: "starter_pack");
             SpawnCard("mood_1", GetRandomTablePosition(), sourceType: "starter", sourceId: "starter_pack");
             SpawnCard("mood_1", GetRandomTablePosition(), sourceType: "starter", sourceId: "starter_pack");
-            SetStatus("已生成初始卡牌。");
+            SetStatus(IsChineseLanguage ? "已生成初始卡牌。" : "Starter cards spawned.");
         }
 
         private void Initialize()
@@ -1503,6 +1840,11 @@ namespace CultistTech.Runtime.UI
                 ApplyDisplayEnhancements();
             }
 
+            if (applyTextClarityEnhancementsOnStart)
+            {
+                ApplyUiTextClarityEnhancements();
+            }
+
             try
             {
                 _content = ContentLoader.LoadFromStreamingAssets();
@@ -1510,7 +1852,9 @@ namespace CultistTech.Runtime.UI
             catch (Exception exception)
             {
                 Debug.LogError(exception);
-                SetStatus($"内容加载失败：\n{exception.Message}");
+                SetStatus(IsChineseLanguage
+                    ? $"内容加载失败：\n{exception.Message}"
+                    : $"Failed to load content:\n{exception.Message}");
                 return;
             }
 
@@ -1594,6 +1938,7 @@ namespace CultistTech.Runtime.UI
                 }
 
                 station.Initialize(this, verbDefinition);
+                EnsureStationPanelInteractionHandles(station);
             }
 
             _worldThreatSpawner = new WorldThreatSpawner(
@@ -1646,7 +1991,10 @@ namespace CultistTech.Runtime.UI
             }
 
             aspectsInspectorPanel?.Initialize();
-            aspectsInspectorPanel?.ShowCardInfo("检视器", "点击一张卡牌可查看详情。");
+            aspectsInspectorPanel?.SetLanguage(IsChineseLanguage);
+            aspectsInspectorPanel?.ShowCardInfo(
+                IsChineseLanguage ? "检视器" : "Inspector",
+                IsChineseLanguage ? "点击一张卡牌可查看详情。" : "Click a card to inspect details.");
 
             if (debugOverlayPanel == null)
             {
@@ -1688,6 +2036,7 @@ namespace CultistTech.Runtime.UI
                 investigationView = FindFirstObjectByType<InvestigationView>(FindObjectsInactive.Include);
             }
 
+            worldPanelView?.Initialize(this);
             timePassesView?.Initialize(this, _content);
             timePassesView?.SetPaused(IsSimulationPaused);
             investigationView?.Initialize(this, _content, FindStationByVerbId("investigation"));
@@ -1744,8 +2093,14 @@ namespace CultistTech.Runtime.UI
             EnsureCardQuickDescriptionWidget();
             HideCardQuickDescription();
             HideTooltip();
+            if (applyTextClarityEnhancementsOnStart)
+            {
+                ApplyUiTextClarityEnhancements();
+            }
             _isInitialized = true;
-            SetStatus("内容已加载，牌库计时已启用。");
+            SetStatus(IsChineseLanguage
+                ? "内容已加载，请在主菜单中开始并选择传承。"
+                : "Content loaded. Open the main menu and choose a legacy.");
             RefreshTimeControlButtonLabels();
             UpdateTimeMarkerText();
         }
@@ -1764,9 +2119,20 @@ namespace CultistTech.Runtime.UI
 
             QualitySettings.globalTextureMipmapLimit = 0;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
-            QualitySettings.antiAliasing = Mathf.Max(QualitySettings.antiAliasing, 4);
-            QualitySettings.lodBias = Mathf.Max(QualitySettings.lodBias, 2f);
+            QualitySettings.antiAliasing = Mathf.Max(QualitySettings.antiAliasing, 8);
+            QualitySettings.lodBias = Mathf.Max(QualitySettings.lodBias, 3f);
+            QualitySettings.shadows = ShadowQuality.All;
+            if ((int)QualitySettings.shadowResolution < (int)ShadowResolution.VeryHigh)
+            {
+                QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            }
+
+            QualitySettings.shadowCascades = Mathf.Max(QualitySettings.shadowCascades, 4);
+            QualitySettings.shadowDistance = Mathf.Max(QualitySettings.shadowDistance, 120f);
+            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, 8);
             QualitySettings.vSyncCount = Mathf.Max(QualitySettings.vSyncCount, 1);
+            QualitySettings.streamingMipmapsActive = false;
+            ScalableBufferManager.ResizeBuffers(1f, 1f);
             Application.targetFrameRate = -1;
 
             var nativeResolution = Screen.currentResolution;
@@ -1775,6 +2141,79 @@ namespace CultistTech.Runtime.UI
                 && (Screen.width != nativeResolution.width || Screen.height != nativeResolution.height))
             {
                 Screen.SetResolution(nativeResolution.width, nativeResolution.height, Screen.fullScreenMode);
+            }
+        }
+
+        private void ApplyUiTextClarityEnhancements()
+        {
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return;
+            }
+
+            var canvases = root.GetComponentsInChildren<Canvas>(true);
+            foreach (var canvas in canvases)
+            {
+                if (canvas == null)
+                {
+                    continue;
+                }
+
+                canvas.pixelPerfect = true;
+                var scaler = canvas.GetComponent<CanvasScaler>();
+                if (scaler == null)
+                {
+                    continue;
+                }
+
+                scaler.referencePixelsPerUnit = Mathf.Max(scaler.referencePixelsPerUnit, 100f);
+                scaler.dynamicPixelsPerUnit = Mathf.Max(scaler.dynamicPixelsPerUnit, UiDynamicPixelsPerUnit);
+            }
+
+            var texts = root.GetComponentsInChildren<TMP_Text>(true);
+            foreach (var text in texts)
+            {
+                ApplyTmpTextClarity(text);
+            }
+        }
+
+        private static void ApplyTmpTextClarity(TMP_Text text)
+        {
+            if (text == null)
+            {
+                return;
+            }
+
+            text.extraPadding = true;
+            if (text.enableAutoSizing)
+            {
+                text.fontSizeMin = Mathf.Max(text.fontSizeMin, UiMinReadableAutoFontSize);
+                if (text.fontSizeMax < text.fontSizeMin + 1f)
+                {
+                    text.fontSizeMax = text.fontSizeMin + 1f;
+                }
+            }
+            else
+            {
+                text.fontSize = Mathf.Max(text.fontSize, UiMinReadableFixedFontSize);
+            }
+
+            text.UpdateMeshPadding();
+            text.SetAllDirty();
+        }
+
+        private static void ApplyTmpTextClarityForBranch(Transform branchRoot)
+        {
+            if (branchRoot == null)
+            {
+                return;
+            }
+
+            var texts = branchRoot.GetComponentsInChildren<TMP_Text>(true);
+            foreach (var text in texts)
+            {
+                ApplyTmpTextClarity(text);
             }
         }
 
@@ -1801,6 +2240,10 @@ namespace CultistTech.Runtime.UI
             view.name = $"Card_{card.instanceId}";
             view.Bind(this, card, definition);
             view.SetLocked(card.state == CardRuntimeState.Locked);
+            if (applyTextClarityEnhancementsOnStart)
+            {
+                ApplyTmpTextClarityForBranch(view.transform);
+            }
 
             _cardViews[card.instanceId] = view;
             TryAttachCardToTimePasses(card, view);
@@ -1811,7 +2254,9 @@ namespace CultistTech.Runtime.UI
                 {
                     _eventBus?.Publish(
                         GameEventType.CardSpawned,
-                        $"检测到缺失定义：{card.defId}",
+                        IsChineseLanguage
+                            ? $"检测到缺失定义：{card.defId}"
+                            : $"Missing definition detected: {card.defId}",
                         eventRecord =>
                         {
                             eventRecord.cardDefId = card.defId;
@@ -1923,7 +2368,9 @@ namespace CultistTech.Runtime.UI
                 if (_selectedCard == view)
                 {
                     _selectedCard = null;
-                    aspectsInspectorPanel?.ShowCardInfo("检视器", "点击一张卡牌可查看详情。");
+                    aspectsInspectorPanel?.ShowCardInfo(
+                        IsChineseLanguage ? "检视器" : "Inspector",
+                        IsChineseLanguage ? "点击一张卡牌可查看详情。" : "Click a card to inspect details.");
                     HideCardQuickDescription();
                 }
 
@@ -3057,12 +3504,16 @@ namespace CultistTech.Runtime.UI
             }
 
             EnsureTimeTextReference();
-            if (timeText == null || timeText.transform.parent == null)
+            RectTransform parentRect = null;
+            if (tableArea != null)
             {
-                return;
+                parentRect = tableArea;
+            }
+            else if (timeText != null && timeText.transform.parent != null)
+            {
+                parentRect = timeText.transform.parent as RectTransform;
             }
 
-            var parentRect = timeText.transform.parent as RectTransform;
             if (parentRect == null)
             {
                 return;
@@ -3071,13 +3522,12 @@ namespace CultistTech.Runtime.UI
             var panelObject = new GameObject("CardQuickDescriptionPanel", typeof(RectTransform), typeof(Image));
             var panelRect = panelObject.GetComponent<RectTransform>();
             panelRect.SetParent(parentRect, false);
-
-            var timeRect = timeText.rectTransform;
-            panelRect.anchorMin = timeRect.anchorMin;
-            panelRect.anchorMax = timeRect.anchorMax;
-            panelRect.pivot = timeRect.pivot;
-            panelRect.anchoredPosition = timeRect.anchoredPosition + new Vector2(0f, -68f);
-            panelRect.sizeDelta = new Vector2(Mathf.Max(360f, timeRect.sizeDelta.x), 84f);
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.sizeDelta = new Vector2(420f, 84f);
+            panelRect.SetAsLastSibling();
 
             var panelImage = panelObject.GetComponent<Image>();
             panelImage.color = new Color(0.05f, 0.08f, 0.13f, 0.88f);
@@ -3153,16 +3603,50 @@ namespace CultistTech.Runtime.UI
             var parentRect = _cardQuickDescriptionPanelRect.parent as RectTransform;
             if (parentRect != null)
             {
-                var maxWidth = Mathf.Max(320f, parentRect.rect.width - 24f);
+                var maxWidth = Mathf.Max(CardQuickDescriptionMinWidth, Mathf.Min(CardQuickDescriptionMaxWidth, parentRect.rect.width - 24f));
+                var targetWidth = Mathf.Clamp(parentRect.rect.width * 0.34f, CardQuickDescriptionMinWidth, maxWidth);
                 _cardQuickDescriptionPanelRect.sizeDelta = new Vector2(
-                    Mathf.Clamp(_cardQuickDescriptionPanelRect.sizeDelta.x, 320f, maxWidth),
+                    targetWidth,
                     _cardQuickDescriptionPanelRect.sizeDelta.y);
             }
 
             var preferredHeight = _cardQuickDescriptionText.preferredHeight + 16f;
+            var panelHeight = Mathf.Clamp(preferredHeight, 72f, 220f);
             _cardQuickDescriptionPanelRect.sizeDelta = new Vector2(
                 _cardQuickDescriptionPanelRect.sizeDelta.x,
-                Mathf.Clamp(preferredHeight, 72f, 180f));
+                panelHeight);
+
+            if (parentRect != null)
+            {
+                var topMargin = ResolveCardQuickDescriptionTopMargin(parentRect);
+                var panelWidth = _cardQuickDescriptionPanelRect.sizeDelta.x;
+                var x = parentRect.rect.xMin + CardQuickDescriptionLeftMargin + panelWidth * 0.5f;
+                var y = parentRect.rect.yMax - topMargin - panelHeight * 0.5f;
+                _cardQuickDescriptionPanelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                _cardQuickDescriptionPanelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                _cardQuickDescriptionPanelRect.pivot = new Vector2(0.5f, 0.5f);
+                _cardQuickDescriptionPanelRect.anchoredPosition = new Vector2(x, y);
+            }
+
+            _cardQuickDescriptionPanelRect.SetAsLastSibling();
+        }
+
+        private float ResolveCardQuickDescriptionTopMargin(RectTransform parentRect)
+        {
+            if (parentRect == null || timeText == null || timeText.rectTransform == null)
+            {
+                return CardQuickDescriptionTopMarginDefault;
+            }
+
+            var timeRect = timeText.rectTransform;
+            var corners = new Vector3[4];
+            timeRect.GetWorldCorners(corners);
+            var bottomLeftLocal = parentRect.InverseTransformPoint(corners[0]);
+            var bottomRightLocal = parentRect.InverseTransformPoint(corners[3]);
+            var timeBottomLocalY = Mathf.Min(bottomLeftLocal.y, bottomRightLocal.y);
+
+            var topMargin = parentRect.rect.yMax - timeBottomLocalY + CardQuickDescriptionVerticalGapFromTimeText;
+            return Mathf.Clamp(topMargin, 88f, 260f);
         }
 
         private void EnsureTimeControlButtons()
@@ -3406,6 +3890,12 @@ namespace CultistTech.Runtime.UI
             {
                 labelText.text = text;
             }
+
+            var legacyText = button.GetComponentInChildren<Text>(true);
+            if (legacyText != null)
+            {
+                legacyText.text = text;
+            }
         }
 
         private void UpdateTimeMarkerText()
@@ -3502,7 +3992,9 @@ namespace CultistTech.Runtime.UI
             UpdateTimeMarkerText();
             RefreshMainMenuPanel(forceRefresh: true);
             RefreshLegacySelectionPanel(forceRefresh: true);
-            SetStatus("已重置本局，请选择传承开始。");
+            SetStatus(IsChineseLanguage
+                ? "已重置本局，请选择传承开始。"
+                : "Run reset. Choose a legacy to begin.");
         }
 
         private void HandleEndingRestartRequested()
@@ -3512,7 +4004,9 @@ namespace CultistTech.Runtime.UI
 
         private void HandleEndingBackRequested()
         {
-            SetStatus("已关闭结局摘要。");
+            SetStatus(IsChineseLanguage
+                ? "已关闭结局摘要。"
+                : "Ending summary closed.");
         }
 
         private void RefreshEndingOverlay()
@@ -3605,6 +4099,7 @@ namespace CultistTech.Runtime.UI
             }
 
             RefreshLocalizedUiContent();
+            SetStatus("Language switched to English.");
         }
 
         private void HandleMainMenuLanguageChinesePressed()
@@ -3617,6 +4112,7 @@ namespace CultistTech.Runtime.UI
             }
 
             RefreshLocalizedUiContent();
+            SetStatus("语言已切换为中文。");
         }
 
         private void HandleMainMenuContributorsPressed()
@@ -3655,7 +4151,9 @@ namespace CultistTech.Runtime.UI
 
             if (_mainMenuLanguageChineseLabelText != null)
             {
-                _mainMenuLanguageChineseLabelText.text = _menuLanguage == MenuLanguage.Chinese ? "中文 ✓" : "中文";
+                _mainMenuLanguageChineseLabelText.text = isChinese
+                    ? (_menuLanguage == MenuLanguage.Chinese ? "中文 ✓" : "中文")
+                    : (_menuLanguage == MenuLanguage.Chinese ? "Chinese ✓" : "Chinese");
             }
             _mainMenuContributorsLabelText.text = isChinese ? "贡献名单" : "Contribution List";
 
@@ -3720,41 +4218,125 @@ namespace CultistTech.Runtime.UI
 
         public string LocalizeLegacyTitle(string legacyId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"legacy.{legacyId}.title",
+                    $"legacy.{legacyId}.label"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.LegacyTitle(legacyId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeLegacyDescription(string legacyId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"legacy.{legacyId}.description"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.LegacyDescription(legacyId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeCardLabel(string cardId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"card.{cardId}.label",
+                    $"element.{cardId}.label"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.CardLabel(cardId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeCardDescription(string cardId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"card.{cardId}.description",
+                    $"element.{cardId}.description"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.CardDescription(cardId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeVerbLabel(string verbId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"verb.{verbId}.label",
+                    verbId))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.VerbLabel(verbId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeSlotLabel(string verbId, string slotId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"slot.{verbId}.{slotId}.label",
+                    $"slot.{verbId}:{slotId}"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.SlotLabel(verbId, slotId, fallback, IsChineseLanguage);
         }
 
         public string LocalizeSeasonLabel(string seasonId, string fallback)
         {
+            if (TryGetLocalizationFromContentZh(
+                    out var localized,
+                    $"season.{seasonId}.label"))
+            {
+                return localized;
+            }
+
             return UiLocalizationCatalog.SeasonLabel(seasonId, fallback, IsChineseLanguage);
+        }
+
+        private bool TryGetLocalizationFromContentZh(out string localized, params string[] keys)
+        {
+            localized = string.Empty;
+            if (!IsChineseLanguage || _content?.LocalizationZh == null || keys == null || keys.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    continue;
+                }
+
+                if (_content.LocalizationZh.TryGetValue(key, out var value)
+                    && !string.IsNullOrWhiteSpace(value))
+                {
+                    localized = value;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void RefreshLocalizedUiContent()
         {
+            RefreshCoreActionButtonLabels();
+            RefreshTimeControlButtonLabels();
+            UpdateTimeMarkerText();
+
             foreach (var station in stations)
             {
                 station?.RefreshLocalization();
@@ -3765,21 +4347,40 @@ namespace CultistTech.Runtime.UI
                 view?.RefreshLocalization();
             }
 
+            aspectsInspectorPanel?.SetLanguage(IsChineseLanguage);
             if (_selectedCard != null)
             {
                 SelectCard(_selectedCard);
             }
+            else
+            {
+                aspectsInspectorPanel?.ShowCardInfo(
+                    IsChineseLanguage ? "检视器" : "Inspector",
+                    IsChineseLanguage ? "点击一张卡牌可查看详情。" : "Click a card to inspect details.");
+            }
 
             timePassesView?.RefreshLocalization();
+            investigationView?.RefreshLocalization();
+            debugOverlayPanel?.RefreshLocalization();
             RefreshLegacySelectionPanel(forceRefresh: true);
             RefreshEndingOverlay();
+            _worldLoopSystem?.Update(0f);
+        }
+
+        private void RefreshCoreActionButtonLabels()
+        {
+            var isChinese = IsChineseLanguage;
+            SetButtonLabel(spawnStarterButton, isChinese ? "生成起手" : "Spawn Starter");
+            SetButtonLabel(saveButton, isChinese ? "保存" : "Save");
+            SetButtonLabel(loadButton, isChinese ? "读取" : "Load");
+            SetButtonLabel(reloadContentButton, isChinese ? "重载" : "Reload");
         }
 
         private string BuildMainMenuLanguageText()
         {
             return _menuLanguage == MenuLanguage.Chinese
                 ? "语言\n- English\n- 中文（当前）"
-                : "Language\n- English (Current)\n- 中文";
+                : "Language\n- English (Current)\n- Chinese";
         }
 
         private string BuildMainMenuContributorsText()
@@ -3807,15 +4408,23 @@ namespace CultistTech.Runtime.UI
             _mainMenuDismissed = true;
             RefreshMainMenuPanel(forceRefresh: true);
 
-            if (_content != null && _content.TryGetLegacy(legacyId, out var legacy))
+            if (string.Equals(legacyId, TutorialLegacyId, StringComparison.Ordinal))
+            {
+                SetStatus(IsChineseLanguage
+                    ? "已选择教程角色。请按右上角教程引导推进至“飞升”结局。"
+                    : "Tutorial Role selected. Follow the top-right guide toward the Ascension ending.");
+            }
+            else if (_content != null && _content.TryGetLegacy(legacyId, out var legacy))
             {
                 var rawTitle = string.IsNullOrWhiteSpace(legacy.title) ? legacy.id : legacy.title;
                 var title = LocalizeLegacyTitle(legacy.id, rawTitle);
-                SetStatus($"已选择传承：{title}");
+                SetStatus(IsChineseLanguage
+                    ? $"已选择传承：{title}"
+                    : $"Legacy selected: {title}");
             }
             else
             {
-                SetStatus("已选择传承。");
+                SetStatus(IsChineseLanguage ? "已选择传承。" : "Legacy selected.");
             }
 
             RefreshLegacySelectionPanel(forceRefresh: true);
@@ -3886,10 +4495,824 @@ namespace CultistTech.Runtime.UI
 
             if (!_legacySelectionPanelVisible || forceRefresh)
             {
-                SetStatus("请选择一个传承开始。");
+                SetStatus(IsChineseLanguage
+                    ? "请选择一个传承开始。"
+                    : "Choose a legacy to begin.");
             }
 
             _legacySelectionPanelVisible = true;
+        }
+
+        private void RefreshTutorialGuidePanel()
+        {
+            if (_runLoopSystem == null || _tableSystem == null)
+            {
+                _tutorialProgressBaselineInitialized = false;
+                RefreshTutorialStationHighlight(show: false, targetVerbId: string.Empty);
+                RefreshTutorialCardHighlights(show: false, targetCards: null);
+                return;
+            }
+
+            var panelRoot = EnsureTutorialGuidePanelRoot();
+            if (panelRoot == null || _tutorialGuideTitleText == null || _tutorialGuideBodyText == null)
+            {
+                _tutorialProgressBaselineInitialized = false;
+                RefreshTutorialStationHighlight(show: false, targetVerbId: string.Empty);
+                RefreshTutorialCardHighlights(show: false, targetCards: null);
+                return;
+            }
+
+            var isTutorialLegacy = string.Equals(
+                _runLoopSystem.CurrentLegacyId,
+                TutorialLegacyId,
+                StringComparison.Ordinal);
+            var shouldShow = isTutorialLegacy
+                             && (_runLoopSystem.State == RunState.Playing || _runLoopSystem.State == RunState.Ending);
+            if (panelRoot.gameObject.activeSelf != shouldShow)
+            {
+                panelRoot.gameObject.SetActive(shouldShow);
+            }
+
+            if (!shouldShow)
+            {
+                _tutorialProgressBaselineInitialized = false;
+                RefreshTutorialStationHighlight(show: false, targetVerbId: string.Empty);
+                RefreshTutorialCardHighlights(show: false, targetCards: null);
+                return;
+            }
+
+            panelRoot.SetAsLastSibling();
+            ApplyTutorialGuideScale();
+            var isChinese = IsChineseLanguage;
+            _tutorialGuideTitleText.text = isChinese ? "教程引导" : "Tutorial Guide";
+
+            var globalProgress = GetGlobalAspectValue("globalProgress");
+            if (!_tutorialProgressBaselineInitialized)
+            {
+                _tutorialProgressBaseline = globalProgress;
+                _tutorialProgressBaselineInitialized = true;
+            }
+
+            var tutorialProgressDelta = Mathf.Max(0, globalProgress - _tutorialProgressBaseline);
+
+            if (_runLoopSystem.State == RunState.Ending)
+            {
+                var won = string.Equals(_runLoopSystem.CurrentEndingId, "ascension_minor", StringComparison.Ordinal);
+                _tutorialGuideBodyText.text = won
+                    ? (isChinese
+                        ? "已达成胜利结局：飞升。\n你已完成全部教程步骤。可继续游玩，或重置后尝试其他角色。"
+                        : "Victory reached: Ascension.\nAll tutorial steps are complete. Continue playing or reset and try another legacy.")
+                    : (isChinese
+                        ? "本次未达成胜利。\n建议重置后再次选择“教程角色”，按步骤推进至飞升。"
+                        : "This run did not reach victory.\nReset and pick the Tutorial Role again, then follow the steps to Ascension.");
+                RefreshTutorialStationHighlight(show: false, targetVerbId: string.Empty);
+                RefreshTutorialCardHighlights(show: false, targetCards: null);
+                return;
+            }
+
+            var hasTool = HasTableTag("tool");
+            var hasLore = HasTableTag("lore");
+            var hasMystique = HasTableTag("mystique");
+            var hasVictory = HasTableTag("victory");
+
+            var currentStep = ResolveTutorialStep(
+                tutorialProgressDelta,
+                globalProgress,
+                hasTool,
+                hasLore,
+                hasMystique,
+                hasVictory,
+                out var targetVerbId,
+                out var phase);
+
+            RefreshTutorialStationHighlight(show: true, targetVerbId);
+            ResolveTutorialCardHighlightTargets(phase, _tutorialCardHighlightTargetsBuffer);
+            RefreshTutorialCardHighlights(show: true, _tutorialCardHighlightTargetsBuffer);
+            var targetVerbLabel = ResolveVerbLabelForTutorial(targetVerbId, isChinese);
+            var targetVerbLine = string.IsNullOrWhiteSpace(targetVerbLabel)
+                ? (isChinese ? "无（等待结局）" : "None (waiting for ending)")
+                : targetVerbLabel;
+            var highlightedCardsLine = BuildTutorialHighlightedCardsLabel(_tutorialCardHighlightTargetsBuffer, isChinese);
+            var currentActionLine = BuildTutorialCurrentActionLine(phase, isChinese);
+
+            if (isChinese)
+            {
+                _tutorialGuideBodyText.text =
+                    "目标：触发胜利结局“飞升”。\n" +
+                    $"当前步骤：第{currentStep}步 | 高亮工作站：{targetVerbLine}\n" +
+                    $"当前操作：{currentActionLine}\n" +
+                    $"高亮卡牌：{highlightedCardsLine}\n" +
+                    $"进度：globalProgress {Mathf.Max(0, globalProgress)}/5 | 条件：tool {(hasTool ? "✓" : "×")} lore {(hasLore ? "✓" : "×")} mystique {(hasMystique ? "✓" : "×")}\n" +
+                    FormatTutorialStepLineZh(1, currentStep, "在“研习”放入 note + tool_pen，启动一次，产出第一份 progress。") + "\n" +
+                    FormatTutorialStepLineZh(2, currentStep, "继续在“研习”放入 note/lore + tool_pen，把 globalProgress 提升到 5。") + "\n" +
+                    FormatTutorialStepLineZh(3, currentStep, "补齐仪式材料：先去“探索”放 coin + mood/lore（可选 rumor），拿到 mystique。") + "\n" +
+                    FormatTutorialStepLineZh(4, currentStep, "在“仪式”槽位放入 tool + lore + mystique，产出 victory_mark。") + "\n" +
+                    FormatTutorialStepLineZh(5, currentStep, "等待结局判定，进入“飞升”胜利。");
+                return;
+            }
+
+            _tutorialGuideBodyText.text =
+                "Goal: trigger the Ascension win ending.\n" +
+                $"Current Step: {currentStep} | Highlighted Station: {targetVerbLine}\n" +
+                $"Current Action: {currentActionLine}\n" +
+                $"Highlighted Cards: {highlightedCardsLine}\n" +
+                $"Progress: globalProgress {Mathf.Max(0, globalProgress)}/5 | Requirements: tool {(hasTool ? "✓" : "×")} lore {(hasLore ? "✓" : "×")} mystique {(hasMystique ? "✓" : "×")}\n" +
+                FormatTutorialStepLineEn(1, currentStep, "Use Study with note + tool_pen once to get your first progress.") + "\n" +
+                FormatTutorialStepLineEn(2, currentStep, "Keep using Study with note/lore + tool_pen until globalProgress reaches 5.") + "\n" +
+                FormatTutorialStepLineEn(3, currentStep, "Prepare ritual materials: use Explore with coin + mood/lore (optional rumor) to gain mystique.") + "\n" +
+                FormatTutorialStepLineEn(4, currentStep, "Use Ritual with tool + lore + mystique to produce victory_mark.") + "\n" +
+                FormatTutorialStepLineEn(5, currentStep, "Wait for ending resolution and enter Ascension victory.");
+        }
+
+        private static int ResolveTutorialStep(
+            int tutorialProgressDelta,
+            int globalProgress,
+            bool hasTool,
+            bool hasLore,
+            bool hasMystique,
+            bool hasVictory,
+            out string targetVerbId,
+            out TutorialGuidePhase phase)
+        {
+            if (tutorialProgressDelta < 1)
+            {
+                targetVerbId = "study";
+                phase = TutorialGuidePhase.Step1FirstStudy;
+                return 1;
+            }
+
+            if (globalProgress < 5)
+            {
+                targetVerbId = "study";
+                phase = TutorialGuidePhase.Step2BuildProgress;
+                return 2;
+            }
+
+            if (!hasLore)
+            {
+                targetVerbId = "study";
+                phase = TutorialGuidePhase.Step3NeedLore;
+                return 3;
+            }
+
+            if (!hasMystique)
+            {
+                targetVerbId = "explore";
+                phase = TutorialGuidePhase.Step3NeedMystique;
+                return 3;
+            }
+
+            if (!hasTool)
+            {
+                targetVerbId = "work";
+                phase = TutorialGuidePhase.Step3NeedTool;
+                return 3;
+            }
+
+            if (!hasVictory)
+            {
+                targetVerbId = "ritual";
+                phase = TutorialGuidePhase.Step4Ritual;
+                return 4;
+            }
+
+            targetVerbId = "ritual";
+            phase = TutorialGuidePhase.Step5WaitEnding;
+            return 5;
+        }
+
+        private void ResolveTutorialCardHighlightTargets(TutorialGuidePhase phase, List<CardView> resultBuffer)
+        {
+            if (resultBuffer == null)
+            {
+                return;
+            }
+
+            resultBuffer.Clear();
+            var selectedIds = new HashSet<string>(StringComparer.Ordinal);
+            switch (phase)
+            {
+                case TutorialGuidePhase.Step1FirstStudy:
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "note");
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "tool_pen");
+                    if (resultBuffer.Count < 2)
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "tool");
+                    }
+
+                    break;
+                case TutorialGuidePhase.Step2BuildProgress:
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "note"))
+                    {
+                        if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "lore"))
+                        {
+                            TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "book");
+                        }
+                    }
+
+                    break;
+                case TutorialGuidePhase.Step3NeedLore:
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "note");
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "tool_pen");
+                    if (resultBuffer.Count < 2)
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "tool");
+                    }
+
+                    break;
+                case TutorialGuidePhase.Step3NeedMystique:
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "coin"))
+                    {
+                        TryAddTutorialCardHighlightTargetByAnyTag(
+                            resultBuffer,
+                            selectedIds,
+                            "resource",
+                            "money");
+                    }
+
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "mood_1"))
+                    {
+                        if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "lore"))
+                        {
+                            if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "idea"))
+                            {
+                                TryAddTutorialCardHighlightTargetByAnyTag(
+                                    resultBuffer,
+                                    selectedIds,
+                                    "mood",
+                                    "lore",
+                                    "thought");
+                            }
+                        }
+                    }
+
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "rumor_1"))
+                    {
+                        TryAddTutorialCardHighlightTargetByAnyTag(
+                            resultBuffer,
+                            selectedIds,
+                            "rumor",
+                            "mystique",
+                            "pressure");
+                    }
+
+                    break;
+                case TutorialGuidePhase.Step3NeedTool:
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "coin");
+                    TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "note");
+                    if (resultBuffer.Count < 2)
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "resource");
+                    }
+
+                    break;
+                case TutorialGuidePhase.Step4Ritual:
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "tool_pen"))
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "tool");
+                    }
+
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "lore"))
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "lore");
+                    }
+
+                    if (!TryAddTutorialCardHighlightTargetById(resultBuffer, selectedIds, "mystique_1"))
+                    {
+                        TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedIds, "mystique");
+                    }
+
+                    break;
+            }
+        }
+
+        private bool TryAddTutorialCardHighlightTargetById(
+            List<CardView> resultBuffer,
+            HashSet<string> selectedInstanceIds,
+            string defId)
+        {
+            if (resultBuffer == null || selectedInstanceIds == null || string.IsNullOrWhiteSpace(defId))
+            {
+                return false;
+            }
+
+            foreach (var cardView in EnumerateCardViewsForTutorialHints())
+            {
+                if (cardView?.Instance == null || !string.Equals(cardView.Instance.defId, defId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!selectedInstanceIds.Add(cardView.Instance.instanceId))
+                {
+                    continue;
+                }
+
+                resultBuffer.Add(cardView);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryAddTutorialCardHighlightTargetByTag(
+            List<CardView> resultBuffer,
+            HashSet<string> selectedInstanceIds,
+            string requiredTag)
+        {
+            if (resultBuffer == null || selectedInstanceIds == null || string.IsNullOrWhiteSpace(requiredTag))
+            {
+                return false;
+            }
+
+            foreach (var cardView in EnumerateCardViewsForTutorialHints())
+            {
+                if (cardView?.Instance == null || cardView.Definition?.tags == null)
+                {
+                    continue;
+                }
+
+                var hasTag = false;
+                for (var index = 0; index < cardView.Definition.tags.Count; index += 1)
+                {
+                    if (string.Equals(cardView.Definition.tags[index], requiredTag, StringComparison.Ordinal))
+                    {
+                        hasTag = true;
+                        break;
+                    }
+                }
+
+                if (!hasTag || !selectedInstanceIds.Add(cardView.Instance.instanceId))
+                {
+                    continue;
+                }
+
+                resultBuffer.Add(cardView);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryAddTutorialCardHighlightTargetByAnyTag(
+            List<CardView> resultBuffer,
+            HashSet<string> selectedInstanceIds,
+            params string[] requiredTags)
+        {
+            if (resultBuffer == null
+                || selectedInstanceIds == null
+                || requiredTags == null
+                || requiredTags.Length == 0)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < requiredTags.Length; index += 1)
+            {
+                if (TryAddTutorialCardHighlightTargetByTag(resultBuffer, selectedInstanceIds, requiredTags[index]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private IEnumerable<CardView> EnumerateCardViewsForTutorialHints()
+        {
+            foreach (var cardView in _cardViews.Values)
+            {
+                if (cardView?.RectTransform == null || cardView.Instance == null)
+                {
+                    continue;
+                }
+
+                yield return cardView;
+            }
+        }
+
+        private string BuildTutorialHighlightedCardsLabel(IReadOnlyList<CardView> highlightedCards, bool isChinese)
+        {
+            if (highlightedCards == null || highlightedCards.Count == 0)
+            {
+                return isChinese ? "无" : "None";
+            }
+
+            var builder = new StringBuilder();
+            for (var index = 0; index < highlightedCards.Count; index += 1)
+            {
+                var cardView = highlightedCards[index];
+                if (cardView?.Instance == null)
+                {
+                    continue;
+                }
+
+                var cardId = cardView.Instance.defId;
+                var fallback = string.IsNullOrWhiteSpace(cardView.Definition?.label)
+                    ? cardId
+                    : cardView.Definition.label;
+                var label = LocalizeCardLabel(cardId, fallback);
+                if (builder.Length > 0)
+                {
+                    builder.Append(" + ");
+                }
+
+                builder.Append(string.IsNullOrWhiteSpace(label) ? cardId : label);
+            }
+
+            if (builder.Length == 0)
+            {
+                return isChinese ? "无" : "None";
+            }
+
+            return builder.ToString();
+        }
+
+        private string BuildTutorialCurrentActionLine(TutorialGuidePhase phase, bool isChinese)
+        {
+            var noteLabel = ResolveLocalizedCardNameByIdForTutorial("note", isChinese);
+            var penLabel = ResolveLocalizedCardNameByIdForTutorial("tool_pen", isChinese);
+            var coinLabel = ResolveLocalizedCardNameByIdForTutorial("coin", isChinese);
+            var moodLabel = ResolveLocalizedCardNameByIdForTutorial("mood_1", isChinese);
+            var loreLabel = ResolveLocalizedCardNameByIdForTutorial("lore", isChinese);
+            var rumorLabel = ResolveLocalizedCardNameByIdForTutorial("rumor_1", isChinese);
+            var mystiqueLabel = ResolveLocalizedCardNameByIdForTutorial("mystique_1", isChinese);
+            var toolLabel = ResolveLocalizedCardNameByIdForTutorial("tool_pen", isChinese);
+            var victoryLabel = ResolveLocalizedCardNameByIdForTutorial("victory_mark", isChinese);
+
+            if (isChinese)
+            {
+                return phase switch
+                {
+                    TutorialGuidePhase.Step1FirstStudy =>
+                        $"把 {noteLabel} + {penLabel} 放入“研习”，点击开始。",
+                    TutorialGuidePhase.Step2BuildProgress =>
+                        $"继续在“研习”使用 {noteLabel}/{loreLabel} + {penLabel}，把 globalProgress 推到 5。",
+                    TutorialGuidePhase.Step3NeedLore =>
+                        $"先在“研习”用 {noteLabel} + {penLabel} 产出 {loreLabel}。",
+                    TutorialGuidePhase.Step3NeedMystique =>
+                        $"去“探索”：补给槽放 {coinLabel}，线索槽放 {moodLabel} 或 {loreLabel}，有 {rumorLabel} 可放征兆槽；开始后拿到 {mystiqueLabel}。",
+                    TutorialGuidePhase.Step3NeedTool =>
+                        $"去“工作”补一个 tool（推荐用 {coinLabel} + {noteLabel}）。",
+                    TutorialGuidePhase.Step4Ritual =>
+                        $"在“仪式”放入 {toolLabel} + {loreLabel} + {mystiqueLabel}，产出 {victoryLabel}。",
+                    TutorialGuidePhase.Step5WaitEnding =>
+                        $"保持局面稳定，等待结局判定。",
+                    _ => "按当前高亮继续操作。"
+                };
+            }
+
+            return phase switch
+            {
+                TutorialGuidePhase.Step1FirstStudy =>
+                    $"Place {noteLabel} + {penLabel} into Study, then click Start.",
+                TutorialGuidePhase.Step2BuildProgress =>
+                    $"Keep using Study with {noteLabel}/{loreLabel} + {penLabel} until globalProgress reaches 5.",
+                TutorialGuidePhase.Step3NeedLore =>
+                    $"Use Study with {noteLabel} + {penLabel} to produce {loreLabel}.",
+                TutorialGuidePhase.Step3NeedMystique =>
+                    $"Go to Explore: put {coinLabel} in Provisions, {moodLabel} or {loreLabel} in Lead, and {rumorLabel} in Signal if available; run until {mystiqueLabel} appears.",
+                TutorialGuidePhase.Step3NeedTool =>
+                    $"Use Work to gain one tool (recommended: {coinLabel} + {noteLabel}).",
+                TutorialGuidePhase.Step4Ritual =>
+                    $"Use Ritual with {toolLabel} + {loreLabel} + {mystiqueLabel} to produce {victoryLabel}.",
+                TutorialGuidePhase.Step5WaitEnding =>
+                    "Keep the board stable and wait for ending resolution.",
+                _ => "Follow the current highlights."
+            };
+        }
+
+        private string ResolveLocalizedCardNameByIdForTutorial(string cardId, bool isChinese)
+        {
+            if (string.IsNullOrWhiteSpace(cardId))
+            {
+                return isChinese ? "卡牌" : "card";
+            }
+
+            if (_content != null && _content.ResolveCardLikeAsCardDefinition(cardId, out var definition) && definition != null)
+            {
+                var fallback = string.IsNullOrWhiteSpace(definition.label) ? cardId : definition.label;
+                return LocalizeCardLabel(cardId, fallback);
+            }
+
+            return cardId;
+        }
+
+        private string ResolveVerbLabelForTutorial(string verbId, bool isChinese)
+        {
+            if (string.IsNullOrWhiteSpace(verbId))
+            {
+                return string.Empty;
+            }
+
+            if (_content != null && _content.TryGetVerb(verbId, out var verb))
+            {
+                var fallback = string.IsNullOrWhiteSpace(verb.label) ? verbId : verb.label;
+                return LocalizeVerbLabel(verbId, fallback);
+            }
+
+            if (!isChinese)
+            {
+                return verbId;
+            }
+
+            return verbId switch
+            {
+                "study" => "研习",
+                "work" => "工作",
+                "explore" => "探索",
+                "ritual" => "仪式",
+                _ => verbId
+            };
+        }
+
+        private static string FormatTutorialStepLineZh(int step, int currentStep, string text)
+        {
+            var marker = step < currentStep ? "[x]" : step == currentStep ? "[>]" : "[ ]";
+            return $"{marker} 第{step}步：{text}";
+        }
+
+        private static string FormatTutorialStepLineEn(int step, int currentStep, string text)
+        {
+            var marker = step < currentStep ? "[x]" : step == currentStep ? "[>]" : "[ ]";
+            return $"{marker} Step {step}: {text}";
+        }
+
+        private int GetGlobalAspectValue(string aspectId)
+        {
+            if (_progressionSystem == null || string.IsNullOrWhiteSpace(aspectId))
+            {
+                return 0;
+            }
+
+            return _progressionSystem.GlobalAspects.TryGetValue(aspectId, out var value)
+                ? Mathf.Max(0, value)
+                : 0;
+        }
+
+        private void RefreshTutorialStationHighlight(bool show, string targetVerbId)
+        {
+            var highlightRect = EnsureTutorialStationHighlightRoot();
+            if (highlightRect == null
+                || _tutorialStationHighlightGlowImage == null
+                || _tutorialStationHighlightTopEdgeImage == null
+                || _tutorialStationHighlightBottomEdgeImage == null
+                || _tutorialStationHighlightLeftEdgeImage == null
+                || _tutorialStationHighlightRightEdgeImage == null)
+            {
+                return;
+            }
+
+            if (!show || string.IsNullOrWhiteSpace(targetVerbId))
+            {
+                if (highlightRect.gameObject.activeSelf)
+                {
+                    highlightRect.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            var station = FindStationByVerbId(targetVerbId);
+            var stationRect = station != null ? station.transform as RectTransform : null;
+            var root = highlightRect.parent as RectTransform;
+            if (stationRect == null || root == null)
+            {
+                if (highlightRect.gameObject.activeSelf)
+                {
+                    highlightRect.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            var corners = new Vector3[4];
+            stationRect.GetWorldCorners(corners);
+            var min = new Vector2(float.MaxValue, float.MaxValue);
+            var max = new Vector2(float.MinValue, float.MinValue);
+            for (var index = 0; index < corners.Length; index += 1)
+            {
+                var local = root.InverseTransformPoint(corners[index]);
+                min = Vector2.Min(min, local);
+                max = Vector2.Max(max, local);
+            }
+
+            _tutorialStationHighlightPulseSec += Mathf.Max(0f, Time.unscaledDeltaTime);
+            var pulse = 0.5f + 0.5f * Mathf.Sin(_tutorialStationHighlightPulseSec * 4.8f);
+            var margin = 12f + pulse * 5f;
+            var edgeThickness = 3f + pulse * 2f;
+            var glowPadding = 8f + pulse * 6f;
+            var edgeColor = new Color(1f, 0.88f, 0.34f, 0.82f + pulse * 0.16f);
+            var glowColor = new Color(1f, 0.82f, 0.2f, 0.07f + pulse * 0.09f);
+
+            highlightRect.anchorMin = new Vector2(0.5f, 0.5f);
+            highlightRect.anchorMax = new Vector2(0.5f, 0.5f);
+            highlightRect.pivot = new Vector2(0.5f, 0.5f);
+            highlightRect.anchoredPosition = (min + max) * 0.5f;
+            highlightRect.sizeDelta = (max - min) + new Vector2(margin * 2f, margin * 2f);
+
+            var glowRect = _tutorialStationHighlightGlowImage.rectTransform;
+            glowRect.anchorMin = Vector2.zero;
+            glowRect.anchorMax = Vector2.one;
+            glowRect.offsetMin = new Vector2(-glowPadding, -glowPadding);
+            glowRect.offsetMax = new Vector2(glowPadding, glowPadding);
+            _tutorialStationHighlightGlowImage.color = glowColor;
+
+            var topRect = _tutorialStationHighlightTopEdgeImage.rectTransform;
+            topRect.anchorMin = new Vector2(0f, 1f);
+            topRect.anchorMax = new Vector2(1f, 1f);
+            topRect.offsetMin = new Vector2(-edgeThickness, 0f);
+            topRect.offsetMax = new Vector2(edgeThickness, edgeThickness);
+            _tutorialStationHighlightTopEdgeImage.color = edgeColor;
+
+            var bottomRect = _tutorialStationHighlightBottomEdgeImage.rectTransform;
+            bottomRect.anchorMin = new Vector2(0f, 0f);
+            bottomRect.anchorMax = new Vector2(1f, 0f);
+            bottomRect.offsetMin = new Vector2(-edgeThickness, -edgeThickness);
+            bottomRect.offsetMax = new Vector2(edgeThickness, 0f);
+            _tutorialStationHighlightBottomEdgeImage.color = edgeColor;
+
+            var leftRect = _tutorialStationHighlightLeftEdgeImage.rectTransform;
+            leftRect.anchorMin = new Vector2(0f, 0f);
+            leftRect.anchorMax = new Vector2(0f, 1f);
+            leftRect.offsetMin = new Vector2(-edgeThickness, -edgeThickness);
+            leftRect.offsetMax = new Vector2(0f, edgeThickness);
+            _tutorialStationHighlightLeftEdgeImage.color = edgeColor;
+
+            var rightRect = _tutorialStationHighlightRightEdgeImage.rectTransform;
+            rightRect.anchorMin = new Vector2(1f, 0f);
+            rightRect.anchorMax = new Vector2(1f, 1f);
+            rightRect.offsetMin = new Vector2(0f, -edgeThickness);
+            rightRect.offsetMax = new Vector2(edgeThickness, edgeThickness);
+            _tutorialStationHighlightRightEdgeImage.color = edgeColor;
+
+            if (!highlightRect.gameObject.activeSelf)
+            {
+                highlightRect.gameObject.SetActive(true);
+            }
+        }
+
+        private void RefreshTutorialCardHighlights(bool show, IReadOnlyList<CardView> targetCards)
+        {
+            var root = EnsureTutorialCardHighlightsRoot();
+            if (root == null)
+            {
+                return;
+            }
+
+            if (!show || targetCards == null || targetCards.Count == 0)
+            {
+                if (root.gameObject.activeSelf)
+                {
+                    root.gameObject.SetActive(false);
+                }
+
+                foreach (var view in _tutorialCardHighlightViews.Values)
+                {
+                    if (view?.root != null && view.root.gameObject.activeSelf)
+                    {
+                        view.root.gameObject.SetActive(false);
+                    }
+                }
+
+                return;
+            }
+
+            var activeIds = new HashSet<string>(StringComparer.Ordinal);
+            var pulse = 0.5f + 0.5f * Mathf.Sin(_tutorialStationHighlightPulseSec * 4.8f);
+            var margin = 7f + pulse * 4f;
+            var edgeThickness = 2f + pulse * 1.5f;
+            var glowPadding = 5f + pulse * 4f;
+            var edgeColor = new Color(0.48f, 0.96f, 1f, 0.8f + pulse * 0.18f);
+            var glowColor = new Color(0.3f, 0.9f, 1f, 0.07f + pulse * 0.1f);
+
+            foreach (var cardView in targetCards)
+            {
+                if (cardView?.Instance == null || cardView.RectTransform == null)
+                {
+                    continue;
+                }
+
+                var instanceId = cardView.Instance.instanceId;
+                if (string.IsNullOrWhiteSpace(instanceId) || !activeIds.Add(instanceId))
+                {
+                    continue;
+                }
+
+                var highlightView = EnsureTutorialCardHighlightView(instanceId, root);
+                if (highlightView?.root == null
+                    || highlightView.glow == null
+                    || highlightView.top == null
+                    || highlightView.bottom == null
+                    || highlightView.left == null
+                    || highlightView.right == null)
+                {
+                    continue;
+                }
+
+                var corners = new Vector3[4];
+                cardView.RectTransform.GetWorldCorners(corners);
+                var min = new Vector2(float.MaxValue, float.MaxValue);
+                var max = new Vector2(float.MinValue, float.MinValue);
+                for (var index = 0; index < corners.Length; index += 1)
+                {
+                    var local = root.InverseTransformPoint(corners[index]);
+                    min = Vector2.Min(min, local);
+                    max = Vector2.Max(max, local);
+                }
+
+                var highlightRect = highlightView.root;
+                highlightRect.anchorMin = new Vector2(0.5f, 0.5f);
+                highlightRect.anchorMax = new Vector2(0.5f, 0.5f);
+                highlightRect.pivot = new Vector2(0.5f, 0.5f);
+                highlightRect.anchoredPosition = (min + max) * 0.5f;
+                highlightRect.sizeDelta = (max - min) + new Vector2(margin * 2f, margin * 2f);
+
+                var glowRect = highlightView.glow.rectTransform;
+                glowRect.anchorMin = Vector2.zero;
+                glowRect.anchorMax = Vector2.one;
+                glowRect.offsetMin = new Vector2(-glowPadding, -glowPadding);
+                glowRect.offsetMax = new Vector2(glowPadding, glowPadding);
+                highlightView.glow.color = glowColor;
+
+                var topRect = highlightView.top.rectTransform;
+                topRect.anchorMin = new Vector2(0f, 1f);
+                topRect.anchorMax = new Vector2(1f, 1f);
+                topRect.offsetMin = new Vector2(-edgeThickness, 0f);
+                topRect.offsetMax = new Vector2(edgeThickness, edgeThickness);
+                highlightView.top.color = edgeColor;
+
+                var bottomRect = highlightView.bottom.rectTransform;
+                bottomRect.anchorMin = new Vector2(0f, 0f);
+                bottomRect.anchorMax = new Vector2(1f, 0f);
+                bottomRect.offsetMin = new Vector2(-edgeThickness, -edgeThickness);
+                bottomRect.offsetMax = new Vector2(edgeThickness, 0f);
+                highlightView.bottom.color = edgeColor;
+
+                var leftRect = highlightView.left.rectTransform;
+                leftRect.anchorMin = new Vector2(0f, 0f);
+                leftRect.anchorMax = new Vector2(0f, 1f);
+                leftRect.offsetMin = new Vector2(-edgeThickness, -edgeThickness);
+                leftRect.offsetMax = new Vector2(0f, edgeThickness);
+                highlightView.left.color = edgeColor;
+
+                var rightRect = highlightView.right.rectTransform;
+                rightRect.anchorMin = new Vector2(1f, 0f);
+                rightRect.anchorMax = new Vector2(1f, 1f);
+                rightRect.offsetMin = new Vector2(0f, -edgeThickness);
+                rightRect.offsetMax = new Vector2(edgeThickness, edgeThickness);
+                highlightView.right.color = edgeColor;
+
+                if (!highlightRect.gameObject.activeSelf)
+                {
+                    highlightRect.gameObject.SetActive(true);
+                }
+            }
+
+            foreach (var entry in _tutorialCardHighlightViews)
+            {
+                var highlightView = entry.Value;
+                if (highlightView?.root == null)
+                {
+                    continue;
+                }
+
+                if (!activeIds.Contains(entry.Key) && highlightView.root.gameObject.activeSelf)
+                {
+                    highlightView.root.gameObject.SetActive(false);
+                }
+            }
+
+            var staleHighlightKeys = new List<string>();
+            foreach (var entry in _tutorialCardHighlightViews)
+            {
+                var hasCard = _cardViews.ContainsKey(entry.Key);
+                if (hasCard)
+                {
+                    continue;
+                }
+
+                if (entry.Value?.root != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        Destroy(entry.Value.root.gameObject);
+                    }
+                    else
+                    {
+                        DestroyImmediate(entry.Value.root.gameObject);
+                    }
+                }
+
+                staleHighlightKeys.Add(entry.Key);
+            }
+
+            for (var index = 0; index < staleHighlightKeys.Count; index += 1)
+            {
+                _tutorialCardHighlightViews.Remove(staleHighlightKeys[index]);
+            }
+
+            root.gameObject.SetActive(activeIds.Count > 0);
         }
 
         private void RebuildLegacySelectionEntries()
@@ -4182,6 +5605,569 @@ namespace CultistTech.Runtime.UI
             return button;
         }
 
+        private RectTransform EnsureTutorialStationHighlightRoot()
+        {
+            if (_tutorialStationHighlightRoot != null
+                && _tutorialStationHighlightGlowImage != null
+                && _tutorialStationHighlightTopEdgeImage != null
+                && _tutorialStationHighlightBottomEdgeImage != null
+                && _tutorialStationHighlightLeftEdgeImage != null
+                && _tutorialStationHighlightRightEdgeImage != null)
+            {
+                return _tutorialStationHighlightRoot;
+            }
+
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return null;
+            }
+
+            var highlightObject = new GameObject("TutorialStationHighlight", typeof(RectTransform));
+            _tutorialStationHighlightRoot = highlightObject.GetComponent<RectTransform>();
+            _tutorialStationHighlightRoot.SetParent(root, false);
+            _tutorialStationHighlightRoot.anchorMin = new Vector2(0.5f, 0.5f);
+            _tutorialStationHighlightRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            _tutorialStationHighlightRoot.pivot = new Vector2(0.5f, 0.5f);
+            _tutorialStationHighlightRoot.sizeDelta = new Vector2(100f, 100f);
+
+            _tutorialStationHighlightGlowImage = CreateTutorialHighlightImage(_tutorialStationHighlightRoot, "Glow");
+            _tutorialStationHighlightTopEdgeImage = CreateTutorialHighlightImage(_tutorialStationHighlightRoot, "EdgeTop");
+            _tutorialStationHighlightBottomEdgeImage = CreateTutorialHighlightImage(_tutorialStationHighlightRoot, "EdgeBottom");
+            _tutorialStationHighlightLeftEdgeImage = CreateTutorialHighlightImage(_tutorialStationHighlightRoot, "EdgeLeft");
+            _tutorialStationHighlightRightEdgeImage = CreateTutorialHighlightImage(_tutorialStationHighlightRoot, "EdgeRight");
+
+            _tutorialStationHighlightRoot.gameObject.SetActive(false);
+            return _tutorialStationHighlightRoot;
+        }
+
+        private RectTransform EnsureTutorialCardHighlightsRoot()
+        {
+            if (_tutorialCardHighlightsRoot != null)
+            {
+                return _tutorialCardHighlightsRoot;
+            }
+
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return null;
+            }
+
+            var highlightsObject = new GameObject("TutorialCardHighlights", typeof(RectTransform));
+            _tutorialCardHighlightsRoot = highlightsObject.GetComponent<RectTransform>();
+            _tutorialCardHighlightsRoot.SetParent(root, false);
+            _tutorialCardHighlightsRoot.anchorMin = Vector2.zero;
+            _tutorialCardHighlightsRoot.anchorMax = Vector2.one;
+            _tutorialCardHighlightsRoot.offsetMin = Vector2.zero;
+            _tutorialCardHighlightsRoot.offsetMax = Vector2.zero;
+            _tutorialCardHighlightsRoot.pivot = new Vector2(0.5f, 0.5f);
+            _tutorialCardHighlightsRoot.gameObject.SetActive(false);
+            return _tutorialCardHighlightsRoot;
+        }
+
+        private TutorialCardHighlightView EnsureTutorialCardHighlightView(string instanceId, RectTransform parent)
+        {
+            if (string.IsNullOrWhiteSpace(instanceId) || parent == null)
+            {
+                return null;
+            }
+
+            if (_tutorialCardHighlightViews.TryGetValue(instanceId, out var existing)
+                && existing?.root != null
+                && existing.glow != null
+                && existing.top != null
+                && existing.bottom != null
+                && existing.left != null
+                && existing.right != null)
+            {
+                return existing;
+            }
+
+            var highlightObject = new GameObject($"CardHint_{instanceId}", typeof(RectTransform));
+            var highlightRect = highlightObject.GetComponent<RectTransform>();
+            highlightRect.SetParent(parent, false);
+            highlightRect.anchorMin = new Vector2(0.5f, 0.5f);
+            highlightRect.anchorMax = new Vector2(0.5f, 0.5f);
+            highlightRect.pivot = new Vector2(0.5f, 0.5f);
+            highlightRect.sizeDelta = new Vector2(100f, 140f);
+
+            var created = new TutorialCardHighlightView
+            {
+                root = highlightRect,
+                glow = CreateTutorialHighlightImage(highlightRect, "Glow"),
+                top = CreateTutorialHighlightImage(highlightRect, "EdgeTop"),
+                bottom = CreateTutorialHighlightImage(highlightRect, "EdgeBottom"),
+                left = CreateTutorialHighlightImage(highlightRect, "EdgeLeft"),
+                right = CreateTutorialHighlightImage(highlightRect, "EdgeRight")
+            };
+
+            highlightRect.gameObject.SetActive(false);
+            _tutorialCardHighlightViews[instanceId] = created;
+            return created;
+        }
+
+        private static Image CreateTutorialHighlightImage(RectTransform parent, string objectName)
+        {
+            if (parent == null)
+            {
+                return null;
+            }
+
+            var imageObject = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+            var imageRect = imageObject.GetComponent<RectTransform>();
+            imageRect.SetParent(parent, false);
+            imageRect.anchorMin = Vector2.zero;
+            imageRect.anchorMax = Vector2.one;
+            imageRect.offsetMin = Vector2.zero;
+            imageRect.offsetMax = Vector2.zero;
+
+            var image = imageObject.GetComponent<Image>();
+            image.raycastTarget = false;
+            image.color = Color.clear;
+            return image;
+        }
+
+        private void EnsureStationPanelInteractionHandles(StationView station)
+        {
+            if (station == null)
+            {
+                return;
+            }
+
+            var stationRect = station.transform as RectTransform;
+            var stationBoundary = ResolveStationPanelBoundary();
+            EnsureMovableResizablePanel(
+                stationRect,
+                StationPanelMinWidth,
+                StationPanelMinHeight,
+                StationPanelMaxWidth,
+                StationPanelMaxHeight,
+                moveHandleHeight: 20f,
+                moveHandleRightPadding: 8f,
+                boundaryPadding: 6f,
+                boundaryOverride: stationBoundary);
+        }
+
+        private RectTransform ResolveStationPanelBoundary()
+        {
+            if (tableArea != null && tableArea.parent is RectTransform tableRootRect)
+            {
+                return tableRootRect;
+            }
+
+            if (cardLayer != null && cardLayer.parent is RectTransform cardRootRect)
+            {
+                return cardRootRect;
+            }
+
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas != null)
+            {
+                return canvas.transform as RectTransform;
+            }
+
+            return transform as RectTransform;
+        }
+
+        private void EnsureTutorialGuideInteractionHandles(RectTransform panelRoot)
+        {
+            EnsureMovableResizablePanel(
+                panelRoot,
+                TutorialGuideMinWidth,
+                TutorialGuideMinHeight,
+                TutorialGuideMaxWidth,
+                TutorialGuideMaxHeight,
+                moveHandleHeight: 24f,
+                moveHandleRightPadding: 138f,
+                boundaryPadding: 8f);
+        }
+
+        private void EnsureMovableResizablePanel(
+            RectTransform panelRoot,
+            float minWidth,
+            float minHeight,
+            float maxWidth,
+            float maxHeight,
+            float moveHandleHeight,
+            float moveHandleRightPadding,
+            float boundaryPadding,
+            RectTransform boundaryOverride = null)
+        {
+            if (panelRoot == null)
+            {
+                return;
+            }
+
+            var boundary = boundaryOverride != null ? boundaryOverride : panelRoot.parent as RectTransform;
+            if (boundary == null)
+            {
+                return;
+            }
+
+            var moveHandleRect = EnsurePanelInteractionHandle(panelRoot, "__MoveHandle");
+            if (moveHandleRect != null)
+            {
+                moveHandleRect.anchorMin = new Vector2(0f, 1f);
+                moveHandleRect.anchorMax = new Vector2(1f, 1f);
+                moveHandleRect.pivot = new Vector2(0.5f, 1f);
+                moveHandleRect.offsetMin = new Vector2(6f, -Mathf.Max(14f, moveHandleHeight));
+                moveHandleRect.offsetMax = new Vector2(-Mathf.Max(6f, moveHandleRightPadding), -2f);
+
+                var moveImage = moveHandleRect.GetComponent<Image>();
+                if (moveImage != null)
+                {
+                    moveImage.color = new Color(0.72f, 0.86f, 0.98f, 0.045f);
+                    moveImage.raycastTarget = true;
+                }
+
+                var moveHandle = moveHandleRect.GetComponent<RectTransformInteractionHandle>();
+                if (moveHandle == null)
+                {
+                    moveHandle = moveHandleRect.gameObject.AddComponent<RectTransformInteractionHandle>();
+                }
+
+                moveHandle.Configure(
+                    panelRoot,
+                    boundary,
+                    RectTransformInteractionHandle.InteractionMode.Move,
+                    minWidth,
+                    minHeight,
+                    maxWidth,
+                    maxHeight,
+                    boundaryPadding);
+            }
+
+            var resizeHandleRect = EnsurePanelInteractionHandle(panelRoot, "__ResizeHandle");
+            if (resizeHandleRect != null)
+            {
+                resizeHandleRect.anchorMin = new Vector2(1f, 0f);
+                resizeHandleRect.anchorMax = new Vector2(1f, 0f);
+                resizeHandleRect.pivot = new Vector2(1f, 0f);
+                resizeHandleRect.anchoredPosition = new Vector2(-4f, 4f);
+                resizeHandleRect.sizeDelta = new Vector2(20f, 20f);
+                resizeHandleRect.offsetMin = Vector2.zero;
+                resizeHandleRect.offsetMax = Vector2.zero;
+
+                var resizeImage = resizeHandleRect.GetComponent<Image>();
+                if (resizeImage != null)
+                {
+                    resizeImage.color = new Color(0.74f, 0.9f, 1f, 0.22f);
+                    resizeImage.raycastTarget = true;
+                }
+
+                var resizeHandle = resizeHandleRect.GetComponent<RectTransformInteractionHandle>();
+                if (resizeHandle == null)
+                {
+                    resizeHandle = resizeHandleRect.gameObject.AddComponent<RectTransformInteractionHandle>();
+                }
+
+                resizeHandle.Configure(
+                    panelRoot,
+                    boundary,
+                    RectTransformInteractionHandle.InteractionMode.ResizeBottomRight,
+                    minWidth,
+                    minHeight,
+                    maxWidth,
+                    maxHeight,
+                    boundaryPadding);
+            }
+        }
+
+        private static RectTransform EnsurePanelInteractionHandle(RectTransform panelRoot, string handleName)
+        {
+            if (panelRoot == null || string.IsNullOrWhiteSpace(handleName))
+            {
+                return null;
+            }
+
+            var existing = panelRoot.Find(handleName) as RectTransform;
+            RectTransform handleRect;
+            if (existing != null)
+            {
+                handleRect = existing;
+            }
+            else
+            {
+                var handleObject = new GameObject(handleName, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                handleRect = handleObject.GetComponent<RectTransform>();
+                handleRect.SetParent(panelRoot, false);
+            }
+
+            if (!handleRect.TryGetComponent<LayoutElement>(out var layout))
+            {
+                layout = handleRect.gameObject.AddComponent<LayoutElement>();
+            }
+
+            layout.ignoreLayout = true;
+            handleRect.SetAsLastSibling();
+            return handleRect;
+        }
+
+        private void AdjustTutorialGuideScale(float delta)
+        {
+            _tutorialGuideScale = Mathf.Clamp(
+                _tutorialGuideScale + delta,
+                TutorialGuideScaleMin,
+                TutorialGuideScaleMax);
+            ApplyTutorialGuideScale();
+        }
+
+        private void ApplyTutorialGuideScale()
+        {
+            if (_tutorialGuidePanelRoot == null)
+            {
+                return;
+            }
+
+            _tutorialGuideScale = Mathf.Clamp(_tutorialGuideScale, TutorialGuideScaleMin, TutorialGuideScaleMax);
+            _tutorialGuidePanelRoot.localScale = Vector3.one * _tutorialGuideScale;
+
+            if (_tutorialGuideScaleValueText != null)
+            {
+                _tutorialGuideScaleValueText.text = $"{Mathf.RoundToInt(_tutorialGuideScale * 100f)}%";
+            }
+
+            if (_tutorialGuideScaleDownButton != null)
+            {
+                _tutorialGuideScaleDownButton.interactable = _tutorialGuideScale > TutorialGuideScaleMin + 0.001f;
+            }
+
+            if (_tutorialGuideScaleUpButton != null)
+            {
+                _tutorialGuideScaleUpButton.interactable = _tutorialGuideScale < TutorialGuideScaleMax - 0.001f;
+            }
+        }
+
+        private RectTransform EnsureTutorialGuidePanelRoot()
+        {
+            if (_tutorialGuidePanelRoot != null
+                && _tutorialGuideTitleText != null
+                && _tutorialGuideBodyText != null
+                && _tutorialGuideScaleValueText != null
+                && _tutorialGuideScaleDownButton != null
+                && _tutorialGuideScaleUpButton != null)
+            {
+                EnsureTutorialGuideInteractionHandles(_tutorialGuidePanelRoot);
+                return _tutorialGuidePanelRoot;
+            }
+
+            if (_tutorialGuidePanelRoot != null)
+            {
+                var stalePanel = _tutorialGuidePanelRoot.gameObject;
+                _tutorialGuidePanelRoot = null;
+                _tutorialGuideTitleText = null;
+                _tutorialGuideBodyText = null;
+                _tutorialGuideScaleValueText = null;
+                _tutorialGuideScaleDownButton = null;
+                _tutorialGuideScaleUpButton = null;
+                if (Application.isPlaying)
+                {
+                    Destroy(stalePanel);
+                }
+                else
+                {
+                    DestroyImmediate(stalePanel);
+                }
+            }
+
+            var root = tableArea != null ? tableArea.parent as RectTransform : transform as RectTransform;
+            if (root == null)
+            {
+                return null;
+            }
+
+            var panelObject = new GameObject("TutorialGuidePanel", typeof(RectTransform), typeof(Image));
+            _tutorialGuidePanelRoot = panelObject.GetComponent<RectTransform>();
+            _tutorialGuidePanelRoot.SetParent(root, false);
+            _tutorialGuidePanelRoot.anchorMin = new Vector2(1f, 1f);
+            _tutorialGuidePanelRoot.anchorMax = new Vector2(1f, 1f);
+            _tutorialGuidePanelRoot.pivot = new Vector2(1f, 1f);
+            _tutorialGuidePanelRoot.anchoredPosition = new Vector2(-16f, -16f);
+            _tutorialGuidePanelRoot.sizeDelta = new Vector2(420f, 240f);
+
+            var panelImage = panelObject.GetComponent<Image>();
+            panelImage.color = new Color(0.06f, 0.1f, 0.14f, 0.92f);
+            panelImage.raycastTarget = false;
+
+            var layout = panelObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(14, 14, 12, 12);
+            layout.spacing = 8f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            var headerObject = new GameObject(
+                "HeaderRow",
+                typeof(RectTransform),
+                typeof(HorizontalLayoutGroup),
+                typeof(LayoutElement));
+            var headerRect = headerObject.GetComponent<RectTransform>();
+            headerRect.SetParent(_tutorialGuidePanelRoot, false);
+            var headerLayoutElement = headerObject.GetComponent<LayoutElement>();
+            headerLayoutElement.preferredHeight = 30f;
+            headerLayoutElement.minHeight = 26f;
+
+            var headerLayout = headerObject.GetComponent<HorizontalLayoutGroup>();
+            headerLayout.spacing = 8f;
+            headerLayout.padding = new RectOffset(0, 0, 0, 0);
+            headerLayout.childAlignment = TextAnchor.MiddleLeft;
+            headerLayout.childControlWidth = true;
+            headerLayout.childControlHeight = true;
+            headerLayout.childForceExpandWidth = false;
+            headerLayout.childForceExpandHeight = false;
+
+            var titleObject = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            var titleRect = titleObject.GetComponent<RectTransform>();
+            titleRect.SetParent(headerRect, false);
+            var titleLayout = titleObject.GetComponent<LayoutElement>();
+            titleLayout.flexibleWidth = 1f;
+            titleLayout.minWidth = 80f;
+            _tutorialGuideTitleText = titleObject.GetComponent<TextMeshProUGUI>();
+            _tutorialGuideTitleText.alignment = TextAlignmentOptions.MidlineLeft;
+            _tutorialGuideTitleText.enableAutoSizing = true;
+            _tutorialGuideTitleText.fontSizeMin = 14f;
+            _tutorialGuideTitleText.fontSizeMax = 24f;
+            _tutorialGuideTitleText.color = new Color(0.96f, 0.94f, 0.88f, 1f);
+            _tutorialGuideTitleText.raycastTarget = false;
+            _tutorialGuideTitleText.margin = Vector4.zero;
+
+            var scaleControlsObject = new GameObject(
+                "ScaleControls",
+                typeof(RectTransform),
+                typeof(HorizontalLayoutGroup),
+                typeof(LayoutElement));
+            var scaleControlsRect = scaleControlsObject.GetComponent<RectTransform>();
+            scaleControlsRect.SetParent(headerRect, false);
+            var scaleControlsElement = scaleControlsObject.GetComponent<LayoutElement>();
+            scaleControlsElement.preferredWidth = 128f;
+            scaleControlsElement.minWidth = 128f;
+            scaleControlsElement.preferredHeight = 24f;
+            scaleControlsElement.minHeight = 22f;
+
+            var scaleControlsLayout = scaleControlsObject.GetComponent<HorizontalLayoutGroup>();
+            scaleControlsLayout.spacing = 4f;
+            scaleControlsLayout.padding = new RectOffset(0, 0, 0, 0);
+            scaleControlsLayout.childAlignment = TextAnchor.MiddleCenter;
+            scaleControlsLayout.childControlWidth = false;
+            scaleControlsLayout.childControlHeight = true;
+            scaleControlsLayout.childForceExpandWidth = false;
+            scaleControlsLayout.childForceExpandHeight = false;
+
+            _tutorialGuideScaleDownButton = CreateTutorialGuideScaleButton(scaleControlsRect, "ScaleDownButton", "A-");
+
+            var scaleValueObject = new GameObject("ScaleValue", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            var scaleValueRect = scaleValueObject.GetComponent<RectTransform>();
+            scaleValueRect.SetParent(scaleControlsRect, false);
+            var scaleValueLayout = scaleValueObject.GetComponent<LayoutElement>();
+            scaleValueLayout.preferredWidth = 36f;
+            scaleValueLayout.minWidth = 30f;
+            _tutorialGuideScaleValueText = scaleValueObject.GetComponent<TextMeshProUGUI>();
+            _tutorialGuideScaleValueText.alignment = TextAlignmentOptions.Center;
+            _tutorialGuideScaleValueText.enableAutoSizing = true;
+            _tutorialGuideScaleValueText.fontSizeMin = 9f;
+            _tutorialGuideScaleValueText.fontSizeMax = 14f;
+            _tutorialGuideScaleValueText.color = new Color(0.8f, 0.9f, 1f, 0.9f);
+            _tutorialGuideScaleValueText.raycastTarget = false;
+            _tutorialGuideScaleValueText.margin = Vector4.zero;
+
+            _tutorialGuideScaleUpButton = CreateTutorialGuideScaleButton(scaleControlsRect, "ScaleUpButton", "A+");
+
+            if (_tutorialGuideScaleDownButton != null)
+            {
+                _tutorialGuideScaleDownButton.onClick.AddListener(() => AdjustTutorialGuideScale(-TutorialGuideScaleStep));
+            }
+
+            if (_tutorialGuideScaleUpButton != null)
+            {
+                _tutorialGuideScaleUpButton.onClick.AddListener(() => AdjustTutorialGuideScale(TutorialGuideScaleStep));
+            }
+
+            var bodyObject = new GameObject("Body", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            var bodyRect = bodyObject.GetComponent<RectTransform>();
+            bodyRect.SetParent(_tutorialGuidePanelRoot, false);
+            var bodyLayout = bodyObject.GetComponent<LayoutElement>();
+            bodyLayout.minHeight = 188f;
+            bodyLayout.preferredHeight = 188f;
+            bodyLayout.flexibleHeight = 1f;
+            _tutorialGuideBodyText = bodyObject.GetComponent<TextMeshProUGUI>();
+            _tutorialGuideBodyText.alignment = TextAlignmentOptions.TopLeft;
+            _tutorialGuideBodyText.enableAutoSizing = true;
+            _tutorialGuideBodyText.fontSizeMin = 10f;
+            _tutorialGuideBodyText.fontSizeMax = 18f;
+            _tutorialGuideBodyText.textWrappingMode = TextWrappingModes.Normal;
+            _tutorialGuideBodyText.overflowMode = TextOverflowModes.Overflow;
+            _tutorialGuideBodyText.color = new Color(0.85f, 0.9f, 0.95f, 1f);
+            _tutorialGuideBodyText.raycastTarget = false;
+            _tutorialGuideBodyText.margin = new Vector4(4f, 2f, 4f, 2f);
+            _tutorialGuideBodyText.lineSpacing = 3.5f;
+
+            EnsureTutorialGuideInteractionHandles(_tutorialGuidePanelRoot);
+            if (applyTextClarityEnhancementsOnStart)
+            {
+                ApplyTmpTextClarityForBranch(_tutorialGuidePanelRoot);
+            }
+            ApplyTutorialGuideScale();
+            _tutorialGuidePanelRoot.gameObject.SetActive(false);
+            return _tutorialGuidePanelRoot;
+        }
+
+        private static Button CreateTutorialGuideScaleButton(RectTransform parent, string objectName, string labelText)
+        {
+            if (parent == null)
+            {
+                return null;
+            }
+
+            var buttonObject = new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button),
+                typeof(LayoutElement));
+            var buttonRect = buttonObject.GetComponent<RectTransform>();
+            buttonRect.SetParent(parent, false);
+            buttonRect.anchorMin = new Vector2(0.5f, 0.5f);
+            buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
+            buttonRect.pivot = new Vector2(0.5f, 0.5f);
+            buttonRect.sizeDelta = new Vector2(34f, 22f);
+
+            var layout = buttonObject.GetComponent<LayoutElement>();
+            layout.preferredWidth = 34f;
+            layout.minWidth = 30f;
+            layout.preferredHeight = 22f;
+            layout.minHeight = 20f;
+
+            var image = buttonObject.GetComponent<Image>();
+            image.color = new Color(0.18f, 0.31f, 0.42f, 0.94f);
+            image.raycastTarget = true;
+
+            var button = buttonObject.GetComponent<Button>();
+            button.targetGraphic = image;
+
+            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var labelRect = labelObject.GetComponent<RectTransform>();
+            labelRect.SetParent(buttonRect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            var label = labelObject.GetComponent<TextMeshProUGUI>();
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 9f;
+            label.fontSizeMax = 16f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.color = new Color(0.95f, 0.97f, 1f, 1f);
+            label.raycastTarget = false;
+            label.text = string.IsNullOrWhiteSpace(labelText) ? "+" : labelText;
+
+            return button;
+        }
+
         private RectTransform EnsureLegacySelectionPanelRoot()
         {
             if (_legacySelectionPanelRoot != null && _legacySelectionListRoot != null)
@@ -4244,7 +6230,7 @@ namespace CultistTech.Runtime.UI
                 var titleLayout = titleObject.GetComponent<LayoutElement>();
                 titleLayout.preferredHeight = 44f;
                 var titleText = titleObject.GetComponent<TextMeshProUGUI>();
-                titleText.text = "选择传承";
+                titleText.text = IsChineseLanguage ? "选择传承" : "Choose Legacy";
                 titleText.alignment = TextAlignmentOptions.Left;
                 titleText.enableAutoSizing = true;
                 titleText.fontSizeMin = 22f;
@@ -4257,7 +6243,9 @@ namespace CultistTech.Runtime.UI
                 var hintLayout = hintObject.GetComponent<LayoutElement>();
                 hintLayout.preferredHeight = 32f;
                 var hintText = hintObject.GetComponent<TextMeshProUGUI>();
-                hintText.text = "选择一个传承以开始本局。";
+                hintText.text = IsChineseLanguage
+                    ? "选择一个传承以开始本局。"
+                    : "Choose a legacy to start this run.";
                 hintText.alignment = TextAlignmentOptions.Left;
                 hintText.enableAutoSizing = true;
                 hintText.fontSizeMin = 14f;
@@ -4514,7 +6502,7 @@ namespace CultistTech.Runtime.UI
             titleText.overflowMode = TextOverflowModes.Overflow;
             titleText.margin = new Vector4(2f, 2f, 2f, 2f);
             titleText.color = new Color(0.96f, 0.93f, 0.84f, 1f);
-            titleText.text = "结局";
+            titleText.text = IsChineseLanguage ? "结局" : "Ending";
 
             var summaryObject = new GameObject("Summary", typeof(RectTransform), typeof(TextMeshProUGUI));
             var summaryRect = summaryObject.GetComponent<RectTransform>();
@@ -4565,12 +6553,12 @@ namespace CultistTech.Runtime.UI
             var backButton = CreateOverlayActionButton(
                 buttonRowRect,
                 "BackButton",
-                "返回",
+                IsChineseLanguage ? "返回" : "Back",
                 new Color(0.27f, 0.31f, 0.4f, 0.98f));
             var restartButton = CreateOverlayActionButton(
                 buttonRowRect,
                 "RestartButton",
-                "重新开始",
+                IsChineseLanguage ? "重新开始" : "Restart",
                 new Color(0.23f, 0.45f, 0.28f, 0.98f));
 
             var panel = overlayObject.GetComponent<EndingOverlayPanel>();
@@ -4702,7 +6690,7 @@ namespace CultistTech.Runtime.UI
             contentTextRef.fontSizeMax = 16;
             contentTextRef.overflowMode = TextOverflowModes.Overflow;
             contentTextRef.margin = new Vector4(6f, 6f, 6f, 6f);
-            contentTextRef.text = "调试面板初始化中...";
+            contentTextRef.text = "Debug overlay initializing...";
 
             var overlay = panelObject.GetComponent<DebugOverlayPanel>();
             overlay.Configure(toggleButtonRef, toggleLabelRef, contentRootRect, contentTextRef);
@@ -4741,7 +6729,9 @@ namespace CultistTech.Runtime.UI
 
         private void RequestReloadOutsidePlayMode()
         {
-            SetStatus("请先退出播放模式，再执行 Tools/CultistTech/Reload Content (Editor)。");
+            SetStatus(IsChineseLanguage
+                ? "请先退出播放模式，再执行 Tools/CultistTech/Reload Content (Editor)。"
+                : "Exit Play Mode first, then run Tools/CultistTech/Reload Content (Editor).");
         }
 
         private static CardDefinition BuildMissingDefinition(string defId)
@@ -4749,8 +6739,8 @@ namespace CultistTech.Runtime.UI
             return new CardDefinition
             {
                 id = defId,
-                label = $"缺失：{defId}",
-                description = "缺少内容定义。",
+                label = $"Missing: {defId}",
+                description = "Missing content definition.",
                 icon = "missing",
                 tags = new List<string> { "missing" },
                 aspects = new Dictionary<string, int>(),

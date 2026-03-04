@@ -18,8 +18,8 @@ namespace CultistTech.Runtime.UI
         [SerializeField] private float fadeInDurationSec = 0.6f;
         [SerializeField] private string winPrefix = "WIN: ";
         [SerializeField] private string lossPrefix = "LOSS: ";
-        [SerializeField] private string winSubtitle = "胜利";
-        [SerializeField] private string lossSubtitle = "失败";
+        [SerializeField] private string winSubtitle = "Victory";
+        [SerializeField] private string lossSubtitle = "Defeat";
         [SerializeField] private Color titleDefaultColor = new(0.96f, 0.93f, 0.84f, 1f);
         [SerializeField] private Color titleWinColor = new(0.98f, 0.88f, 0.34f, 1f);
         [SerializeField] private Color titleLossColor = new(0.99f, 0.66f, 0.62f, 1f);
@@ -107,7 +107,7 @@ namespace CultistTech.Runtime.UI
             {
                 var rawTitle = ending != null && !string.IsNullOrWhiteSpace(ending.title)
                     ? ending.title
-                    : "结局";
+                    : "Ending";
                 var normalizedOutcome = NormalizeOutcome(ending != null ? ending.outcome : string.Empty);
                 titleText.text = $"{GetOutcomePrefix(normalizedOutcome)}{rawTitle}";
                 titleText.color = GetTitleColor(normalizedOutcome);

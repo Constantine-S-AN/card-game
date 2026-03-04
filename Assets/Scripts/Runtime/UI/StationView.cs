@@ -65,6 +65,12 @@ namespace CultistTech.Runtime.UI
                                                 && !IsSituationModeActive()
                                                 && _runningSituation != null
                                                 && !string.IsNullOrWhiteSpace(_runningSituation.baseRecipeId);
+        private bool UseChinese => _tableRoot != null && _tableRoot.IsChineseLanguage;
+
+        private string LocalizeText(string chinese, string english)
+        {
+            return UseChinese ? chinese : english;
+        }
 
         public string LocalizeSlotLabel(string slotId, string fallback)
         {
@@ -107,7 +113,56 @@ namespace CultistTech.Runtime.UI
 
             ConfigureStartButtonPresentation();
             RefreshPreview();
+            RefreshLocalizedRuntimeStateText();
             UpdateCountdownText();
+        }
+
+        private void RefreshLocalizedRuntimeStateText()
+        {
+            if (_tableRoot == null)
+            {
+                return;
+            }
+
+            UpdateSituationProgressUI();
+
+            if (_isRunning)
+            {
+                SetMessage(IsSituationModeActive()
+                    ? LocalizeText($"{GetVerbDisplayLabel()} 运行中。", $"{GetVerbDisplayLabel()} running.")
+                    : LocalizeText($"{GetVerbDisplayLabel()} 已开始。", $"{GetVerbDisplayLabel()} started."));
+
+                if (!string.IsNullOrWhiteSpace(abortText != null ? abortText.text : string.Empty))
+                {
+                    SetAbortMessage(LocalizeText("事件已中止。", "Situation aborted."));
+                }
+
+                return;
+            }
+
+            if (_tableRoot.IsLossFrozen)
+            {
+                SetMessage(LocalizeText(
+                    "调查已封锁牌桌，无法继续行动。",
+                    "Investigation has locked the table. Cannot continue."));
+            }
+            else if (disableStartWhenNoRecipe
+                     && (_latestPreview == null || !_latestPreview.hasMatch)
+                     && (_tableRoot.Content == null || !_tableRoot.Content.TryGetSituationForVerb(verbId, out _)))
+            {
+                SetMessage(LocalizeText("没有可用配方。", "No available recipe."));
+            }
+            else
+            {
+                SetMessage(LocalizeText(
+                    $"{GetVerbDisplayLabel()} 已就绪。",
+                    $"{GetVerbDisplayLabel()} ready."));
+            }
+
+            if (!string.IsNullOrWhiteSpace(abortText != null ? abortText.text : string.Empty))
+            {
+                SetAbortMessage(string.Empty);
+            }
         }
 
         private string GetVerbDisplayLabel()
@@ -257,7 +312,9 @@ namespace CultistTech.Runtime.UI
             _runningSituation.linkedQueue ??= new List<string>();
             _runningSituation.linkedQueue.Clear();
 
-            SetMessage($"{GetVerbDisplayLabel()} 已排入：{recipeId}。");
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 已排入：{recipeId}。"
+                : $"{GetVerbDisplayLabel()} queued: {recipeId}.");
             _tableRoot.EventBus?.Publish(
                 GameEventType.StationTick,
                 $"{GetVerbDisplayLabel()} queued recipe started ({recipeId}) from {sourceRecipeId} key={eventKey} stage={stageKey} dueTick={dueTick}",
@@ -309,7 +366,9 @@ namespace CultistTech.Runtime.UI
 
             SetAbortMessage(string.Empty);
             SetPhaseStatus(string.Empty);
-            SetMessage($"{GetVerbDisplayLabel()} 已就绪。");
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 已就绪。"
+                : $"{GetVerbDisplayLabel()} ready.");
             RefreshPreview();
             UpdateCountdownText();
         }
@@ -572,7 +631,9 @@ namespace CultistTech.Runtime.UI
                     if (IsPhasedSituationActive())
                     {
                         var phaseProgress = BuildPhaseProgressText(_runningSituation.totalTicks, _runningSituation.phaseTicksDone);
-                        SetMessage($"{GetVerbDisplayLabel()} 已恢复到阶段 {_runningSituation.currentPhaseId} {phaseProgress}.");
+                        SetMessage(UseChinese
+                            ? $"{GetVerbDisplayLabel()} 已恢复到阶段 {_runningSituation.currentPhaseId} {phaseProgress}."
+                            : $"{GetVerbDisplayLabel()} resumed at phase {_runningSituation.currentPhaseId} {phaseProgress}.");
                         _tableRoot.EventBus?.Publish(
                             GameEventType.Load,
                             $"Load resumed situation {_runningSituation.situationId} phase {_runningSituation.currentPhaseId} tick {phaseProgress} (enter effects not replayed)",
@@ -585,7 +646,9 @@ namespace CultistTech.Runtime.UI
                     }
                     else
                     {
-                        SetMessage($"{GetVerbDisplayLabel()} 已恢复。");
+                        SetMessage(UseChinese
+                            ? $"{GetVerbDisplayLabel()} 已恢复。"
+                            : $"{GetVerbDisplayLabel()} resumed.");
                     }
                 }
             }
@@ -642,7 +705,9 @@ namespace CultistTech.Runtime.UI
 
                 if (_isRunning)
                 {
-                    SetMessage($"{GetVerbDisplayLabel()} 已恢复。");
+                    SetMessage(UseChinese
+                        ? $"{GetVerbDisplayLabel()} 已恢复。"
+                        : $"{GetVerbDisplayLabel()} resumed.");
                 }
                 else
                 {
@@ -721,12 +786,12 @@ namespace CultistTech.Runtime.UI
             {
                 if (titleText != null)
                 {
-                    titleText.text = $"缺失：{verbId}";
+                    titleText.text = UseChinese ? $"缺失：{verbId}" : $"Missing: {verbId}";
                 }
 
                 if (!_isRunning)
                 {
-                    SetMessage($"缺失动词：{verbId}");
+                    SetMessage(UseChinese ? $"缺失动词：{verbId}" : $"Missing verb: {verbId}");
                 }
 
                 return;
@@ -747,13 +812,17 @@ namespace CultistTech.Runtime.UI
                 else
                 {
                     _activeSituationDefinition = null;
-                    SetPhaseStatus($"缺失：{_runningSituation.currentPhaseId}");
+                    SetPhaseStatus(UseChinese
+                        ? $"缺失：{_runningSituation.currentPhaseId}"
+                        : $"Missing: {_runningSituation.currentPhaseId}");
                 }
             }
 
             if (!_isRunning)
             {
-                SetMessage($"{GetVerbDisplayLabel()} 已就绪。");
+                SetMessage(UseChinese
+                    ? $"{GetVerbDisplayLabel()} 已就绪。"
+                    : $"{GetVerbDisplayLabel()} ready.");
             }
 
             RefreshPreview();
@@ -797,7 +866,9 @@ namespace CultistTech.Runtime.UI
 
             if (_tableRoot != null && _tableRoot.IsLossFrozen)
             {
-                SetMessage("调查已封锁牌桌，无法继续行动。");
+                SetMessage(LocalizeText(
+                    "调查已封锁牌桌，无法继续行动。",
+                    "Investigation has locked the table. Cannot continue."));
                 return;
             }
 
@@ -806,7 +877,9 @@ namespace CultistTech.Runtime.UI
             {
                 if (situationDefinition.requireInputToStart && cards.Count == 0)
                 {
-                    SetMessage("请至少放入一张卡到槽位。");
+                    SetMessage(LocalizeText(
+                        "请至少放入一张卡到槽位。",
+                        "Place at least one card into a slot."));
                     return;
                 }
 
@@ -816,13 +889,15 @@ namespace CultistTech.Runtime.UI
 
             if (cards.Count == 0)
             {
-                SetMessage("请至少放入一张卡到槽位。");
+                SetMessage(LocalizeText(
+                    "请至少放入一张卡到槽位。",
+                    "Place at least one card into a slot."));
                 return;
             }
 
             if (disableStartWhenNoRecipe && (_latestPreview == null || !_latestPreview.hasMatch))
             {
-                SetMessage("没有可用配方。");
+                SetMessage(LocalizeText("没有可用配方。", "No available recipe."));
                 RefreshPreview();
                 return;
             }
@@ -872,10 +947,14 @@ namespace CultistTech.Runtime.UI
                 _tableRoot.SetCardLockState(card, true);
             }
 
-            SetMessage($"{GetVerbDisplayLabel()} 已开始。");
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 已开始。"
+                : $"{GetVerbDisplayLabel()} started.");
             _tableRoot.EventBus?.Publish(
                 GameEventType.StationStarted,
-                $"{GetVerbDisplayLabel()} 已开始。",
+                UseChinese
+                    ? $"{GetVerbDisplayLabel()} 已开始。"
+                    : $"{GetVerbDisplayLabel()} started.",
                 eventRecord =>
                 {
                     eventRecord.stationId = stationId;
@@ -946,7 +1025,9 @@ namespace CultistTech.Runtime.UI
                 var startPhaseId = ResolveStartPhaseId(situationDefinition);
                 if (!TransitionToPhase(startPhaseId, includeExitFromCurrent: false, reason: "start"))
                 {
-                    AbortSituation($"缺失起始阶段：{startPhaseId}");
+                    AbortSituation(UseChinese
+                        ? $"缺失起始阶段：{startPhaseId}"
+                        : $"Missing start phase: {startPhaseId}");
                     return;
                 }
             }
@@ -965,7 +1046,9 @@ namespace CultistTech.Runtime.UI
             }
 
             UpdateSituationProgressUI();
-            SetMessage($"{GetVerbDisplayLabel()} 运行中。");
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 运行中。"
+                : $"{GetVerbDisplayLabel()} running.");
             RefreshPreview();
             UpdateCountdownText();
         }
@@ -1078,7 +1161,9 @@ namespace CultistTech.Runtime.UI
         {
             if (!TryGetCurrentPhase(out var phase))
             {
-                AbortSituation($"缺失阶段：{_runningSituation.currentPhaseId}");
+                AbortSituation(UseChinese
+                    ? $"缺失阶段：{_runningSituation.currentPhaseId}"
+                    : $"Missing phase: {_runningSituation.currentPhaseId}");
                 return;
             }
 
@@ -1101,7 +1186,9 @@ namespace CultistTech.Runtime.UI
             {
                 if (!TryGetCurrentPhase(out phase))
                 {
-                    AbortSituation($"缺失阶段：{_runningSituation.currentPhaseId}");
+                    AbortSituation(UseChinese
+                        ? $"缺失阶段：{_runningSituation.currentPhaseId}"
+                        : $"Missing phase: {_runningSituation.currentPhaseId}");
                     return;
                 }
 
@@ -1153,7 +1240,9 @@ namespace CultistTech.Runtime.UI
                     {
                         if (!TransitionToPhase(phase.autoNextOnTicksComplete, includeExitFromCurrent: true, reason: "autoNext"))
                         {
-                            AbortSituation($"缺失阶段：{phase.autoNextOnTicksComplete}");
+                            AbortSituation(UseChinese
+                                ? $"缺失阶段：{phase.autoNextOnTicksComplete}"
+                                : $"Missing phase: {phase.autoNextOnTicksComplete}");
                             return;
                         }
 
@@ -1218,7 +1307,9 @@ namespace CultistTech.Runtime.UI
 
                 if (!TransitionToPhase(transition.to, includeExitFromCurrent: true, reason: "transition"))
                 {
-                    AbortSituation($"缺失阶段：{transition.to}");
+                    AbortSituation(UseChinese
+                        ? $"缺失阶段：{transition.to}"
+                        : $"Missing phase: {transition.to}");
                     return true;
                 }
 
@@ -1325,7 +1416,9 @@ namespace CultistTech.Runtime.UI
                 });
 
             FinishRun();
-            SetMessage($"{GetVerbDisplayLabel()} 已完成。");
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 已完成。"
+                : $"{GetVerbDisplayLabel()} completed.");
         }
 
         private void AbortSituation(string abortReason)
@@ -1351,8 +1444,10 @@ namespace CultistTech.Runtime.UI
             ReleaseRemainingSlotCards();
 
             var tip = string.IsNullOrWhiteSpace(abortReason)
-                ? "事件已中止。"
-                : $"事件已中止：{abortReason}";
+                ? LocalizeText("事件已中止。", "Situation aborted.")
+                : (UseChinese
+                    ? $"事件已中止：{abortReason}"
+                    : $"Situation aborted: {abortReason}");
             SetAbortMessage(tip);
 
             _tableRoot.EventBus?.Publish(
@@ -2012,8 +2107,12 @@ namespace CultistTech.Runtime.UI
             }
 
             SetPhaseStatus(string.Empty);
-            SetAbortMessage("恢复已取消：缺少锁定输入。");
-            SetMessage($"{GetVerbDisplayLabel()} 恢复失败（已恢复 {restoredInputs}/{requiredInputs} 个输入）。");
+            SetAbortMessage(LocalizeText(
+                "恢复已取消：缺少锁定输入。",
+                "Resume canceled: missing locked inputs."));
+            SetMessage(UseChinese
+                ? $"{GetVerbDisplayLabel()} 恢复失败（已恢复 {restoredInputs}/{requiredInputs} 个输入）。"
+                : $"{GetVerbDisplayLabel()} resume failed (restored {restoredInputs}/{requiredInputs} inputs).");
 
             _tableRoot.EventBus?.Publish(
                 GameEventType.Load,
@@ -2086,7 +2185,9 @@ namespace CultistTech.Runtime.UI
                 if (countersText != null)
                 {
                     var progress = BuildPhaseProgressText(totalTicks, _runningSituation.phaseTicksDone);
-                    countersText.text = $"阶段进度: {progress}\n{BuildCounterSummary(_runningSituation.counters)}";
+                    countersText.text = UseChinese
+                        ? $"阶段进度: {progress}\n{BuildCounterSummary(_runningSituation.counters)}"
+                        : $"Phase progress: {progress}\n{BuildCounterSummary(_runningSituation.counters)}";
                 }
 
                 SetPhaseStatus(phase.statusText);
@@ -2156,9 +2257,10 @@ namespace CultistTech.Runtime.UI
 
         private string BuildLegacyPreviewText(RecipePreviewResult preview)
         {
+            var useChinese = UseChinese;
             if (preview == null || !preview.hasMatch)
             {
-                return "将触发：无有效配方";
+                return useChinese ? "将触发：无有效配方" : "Will trigger: no valid recipe";
             }
 
             var outputText = BuildOutputSummary(preview);
@@ -2195,13 +2297,17 @@ namespace CultistTech.Runtime.UI
                 var successLine = string.IsNullOrWhiteSpace(challengeSuccessText)
                     ? string.Empty
                     : $"<b>{challengeSuccessText}</b>\n";
-                return $"将触发：{recipeLabel}\n{successLine}成功产出：\n{successSection}\n失败产出：\n{failureSection}{hints}";
+                return useChinese
+                    ? $"将触发：{recipeLabel}\n{successLine}成功产出：\n{successSection}\n失败产出：\n{failureSection}{hints}"
+                    : $"Will trigger: {recipeLabel}\n{successLine}Success outputs:\n{successSection}\nFailure outputs:\n{failureSection}{hints}";
             }
 
             var outputHeading = preview.predictedOutputs != null && preview.predictedOutputs.Count > 1
-                ? "可能产出（按权重单选）"
-                : "预计产出";
-            return $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{hints}";
+                ? (useChinese ? "可能产出（按权重单选）" : "Possible outputs (weighted single pick)")
+                : (useChinese ? "预计产出" : "Expected output");
+            return useChinese
+                ? $"将触发：{recipeLabel}\n{outputHeading}：{outputText}{hints}"
+                : $"Will trigger: {recipeLabel}\n{outputHeading}: {outputText}{hints}";
         }
 
         public static string BuildChallengeSuccessPreviewText(
@@ -2221,9 +2327,10 @@ namespace CultistTech.Runtime.UI
 
         private string BuildSituationPreview(SituationDefinition definition)
         {
+            var useChinese = UseChinese;
             if (definition == null)
             {
-                return "无事件定义";
+                return useChinese ? "无事件定义" : "No situation definition";
             }
 
             if (!IsPhasedDefinition(definition))
@@ -2231,16 +2338,15 @@ namespace CultistTech.Runtime.UI
                 var tickHints = _tableRoot.SituationRunner?.BuildPreviewHints(definition.onTick) ?? new List<string>();
                 var completeHints = _tableRoot.SituationRunner?.BuildPreviewHints(definition.onComplete) ?? new List<string>();
                 var abortHints = definition.abortIfAny != null && definition.abortIfAny.Count > 0
-                    ? string.Join(" | ", definition.abortIfAny.Select(FormatCondition))
-                    : "无";
+                    ? string.Join(" | ", definition.abortIfAny.Select(condition => FormatCondition(condition, useChinese)))
+                    : (useChinese ? "无" : "None");
 
-                var tickHintText = tickHints.Count > 0 ? string.Join(" | ", tickHints) : "无";
-                var completeHintText = completeHints.Count > 0 ? string.Join(" | ", completeHints) : "无";
+                var tickHintText = tickHints.Count > 0 ? string.Join(" | ", tickHints) : (useChinese ? "无" : "None");
+                var completeHintText = completeHints.Count > 0 ? string.Join(" | ", completeHints) : (useChinese ? "无" : "None");
 
-                return $"将运行 {Mathf.Max(1, definition.totalTicks)} ticks（每 {Mathf.Max(0.1f, definition.tickSec):0.#}s）\n"
-                    + $"每 tick 可能：{tickHintText}\n"
-                    + $"完成阶段：{completeHintText}\n"
-                    + $"中止条件：{abortHints}";
+                return useChinese
+                    ? $"将运行 {Mathf.Max(1, definition.totalTicks)} ticks（每 {Mathf.Max(0.1f, definition.tickSec):0.#}s）\n每 tick 可能：{tickHintText}\n完成阶段：{completeHintText}\n中止条件：{abortHints}"
+                    : $"Will run {Mathf.Max(1, definition.totalTicks)} ticks (every {Mathf.Max(0.1f, definition.tickSec):0.#}s)\nPer tick: {tickHintText}\nCompletion: {completeHintText}\nAbort conditions: {abortHints}";
             }
 
             var startPhaseId = ResolveStartPhaseId(definition);
@@ -2264,32 +2370,43 @@ namespace CultistTech.Runtime.UI
 
             var branchText = branchTargets.Count > 0
                 ? string.Join(" | ", branchTargets.OrderBy(value => value, StringComparer.Ordinal))
-                : "无";
+                : (useChinese ? "无" : "None");
 
-            return $"起始阶段：{startPhaseId}\n"
-                + $"阶段链：{chain}\n"
-                + $"可能进入：{branchText}";
+            return useChinese
+                ? $"起始阶段：{startPhaseId}\n阶段链：{chain}\n可能进入：{branchText}"
+                : $"Start phase: {startPhaseId}\nPhase chain: {chain}\nPossible transitions: {branchText}";
         }
 
         private string BuildRunningSituationPreview()
         {
+            var useChinese = UseChinese;
             if (_runningSituation == null)
             {
-                return "运行中...";
+                return useChinese ? "运行中..." : "Running...";
             }
 
             if (IsPhasedSituationActive() && TryGetCurrentPhase(out var phase))
             {
-                var status = string.IsNullOrWhiteSpace(phase.statusText) ? "（无状态）" : phase.statusText;
+                var status = string.IsNullOrWhiteSpace(phase.statusText)
+                    ? (useChinese ? "（无状态）" : "(no status)")
+                    : phase.statusText;
                 var progress = BuildPhaseProgressText(phase.totalTicks, _runningSituation.phaseTicksDone);
                 var countersInfo = BuildCounterSummary(_runningSituation.counters);
-                return $"阶段：{phase.id} | {status}\n阶段进度：{progress} | 下次Tick：{Mathf.Max(0f, _runningSituation.nextTickTime):0.0}秒\n{countersInfo}";
+                return useChinese
+                    ? $"阶段：{phase.id} | {status}\n阶段进度：{progress} | 下次Tick：{Mathf.Max(0f, _runningSituation.nextTickTime):0.0}秒\n{countersInfo}"
+                    : $"Phase: {phase.id} | {status}\nPhase progress: {progress} | Next tick: {Mathf.Max(0f, _runningSituation.nextTickTime):0.0}s\n{countersInfo}";
             }
 
-            var tickInfo = $"进度 {_runningSituation.ticksDone}/{Mathf.Max(1, _runningSituation.totalTicks)}";
-            var nextInfo = $"下次Tick：{Mathf.Max(0f, _runningSituation.nextTickTime):0.0}秒";
+            var tickInfo = useChinese
+                ? $"进度 {_runningSituation.ticksDone}/{Mathf.Max(1, _runningSituation.totalTicks)}"
+                : $"Progress {_runningSituation.ticksDone}/{Mathf.Max(1, _runningSituation.totalTicks)}";
+            var nextInfo = useChinese
+                ? $"下次Tick：{Mathf.Max(0f, _runningSituation.nextTickTime):0.0}秒"
+                : $"Next tick: {Mathf.Max(0f, _runningSituation.nextTickTime):0.0}s";
             var counters = BuildCounterSummary(_runningSituation.counters);
-            return $"运行中：{tickInfo} | {nextInfo}\n{counters}";
+            return useChinese
+                ? $"运行中：{tickInfo} | {nextInfo}\n{counters}"
+                : $"Running: {tickInfo} | {nextInfo}\n{counters}";
         }
 
         public string BuildDebugSummary()
@@ -2331,18 +2448,21 @@ namespace CultistTech.Runtime.UI
             return $"{verbId} recipe={_latestPreview.bestMatchRecipeId} msg={_latestPreview.message}";
         }
 
-        private static string BuildCounterSummary(IReadOnlyDictionary<string, int> counters)
+        private string BuildCounterSummary(IReadOnlyDictionary<string, int> counters)
         {
+            var useChinese = UseChinese;
             if (counters == null || counters.Count == 0)
             {
-                return "计数器：无";
+                return useChinese ? "计数器：无" : "Counters: none";
             }
 
             var parts = counters
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => $"{pair.Key}:{pair.Value}")
                 .ToList();
-            return $"计数器：{string.Join(" | ", parts)}";
+            return useChinese
+                ? $"计数器：{string.Join(" | ", parts)}"
+                : $"Counters: {string.Join(" | ", parts)}";
         }
 
         private static string BuildPhaseProgressText(int totalTicks, int ticksDone)
@@ -2352,18 +2472,20 @@ namespace CultistTech.Runtime.UI
                 : $"{ticksDone}/∞";
         }
 
-        private static string FormatCondition(SituationCondition condition)
+        private static string FormatCondition(SituationCondition condition, bool useChinese)
         {
             if (condition == null)
             {
-                return "未知条件";
+                return useChinese ? "未知条件" : "unknown condition";
             }
 
             return condition.type switch
             {
                 "counterAtLeast" => $"{condition.counter} >= {condition.value}",
                 "hasGlobalAspectAtLeast" => $"{condition.aspect} >= {condition.value}",
-                "tableHasAnyTag" => $"桌面存在标签 {condition.tag}",
+                "tableHasAnyTag" => useChinese
+                    ? $"桌面存在标签 {condition.tag}"
+                    : $"table has tag {condition.tag}",
                 "ticksDoneAtLeast" => $"ticks >= {condition.value}",
                 _ => condition.type
             };
@@ -2373,7 +2495,7 @@ namespace CultistTech.Runtime.UI
         {
             if (preview == null || preview.predictedOutputs == null || preview.predictedOutputs.Count == 0)
             {
-                return "无";
+                return UseChinese ? "无" : "None";
             }
 
             var candidates = preview.predictedOutputs.Where(item => item != null).ToList();
@@ -2411,13 +2533,13 @@ namespace CultistTech.Runtime.UI
         {
             if (outputs == null || outputs.Count == 0)
             {
-                return "无";
+                return UseChinese ? "无" : "None";
             }
 
             var candidates = outputs.Where(item => item != null).ToList();
             if (candidates.Count == 0)
             {
-                return "无";
+                return UseChinese ? "无" : "None";
             }
 
             var positiveWeights = candidates.Where(item => item.weight > 0).ToList();
@@ -2523,19 +2645,32 @@ namespace CultistTech.Runtime.UI
             }
 
             var buttonText = startButton.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (buttonText == null)
+            var buttonLabel = isWorkStation
+                ? (UseChinese ? "开始工作" : "Start Work")
+                : (UseChinese ? "开始" : "Start");
+
+            if (buttonText != null)
             {
-                return;
+                buttonText.text = buttonLabel;
+                buttonText.alignment = TextAlignmentOptions.Center;
+                buttonText.textWrappingMode = TextWrappingModes.NoWrap;
+                buttonText.enableAutoSizing = true;
+                buttonText.fontSizeMin = 11;
+                buttonText.fontSizeMax = 24;
+                buttonText.overflowMode = TextOverflowModes.Overflow;
+                buttonText.margin = new Vector4(8f, 6f, 8f, 6f);
+                buttonText.extraPadding = true;
             }
 
-            buttonText.text = isWorkStation ? "开始工作" : "开始";
-            buttonText.alignment = TextAlignmentOptions.Center;
-            buttonText.textWrappingMode = TextWrappingModes.NoWrap;
-            buttonText.enableAutoSizing = true;
-            buttonText.fontSizeMin = 10;
-            buttonText.fontSizeMax = 24;
-            buttonText.overflowMode = TextOverflowModes.Overflow;
-            buttonText.margin = new Vector4(8f, 6f, 8f, 6f);
+            var legacyText = startButton.GetComponentInChildren<Text>(true);
+            if (legacyText != null)
+            {
+                legacyText.text = buttonLabel;
+                legacyText.alignment = TextAnchor.MiddleCenter;
+                legacyText.resizeTextForBestFit = true;
+                legacyText.resizeTextMinSize = 11;
+                legacyText.resizeTextMaxSize = 24;
+            }
 
             RefreshOverlayTextSafetyLayout();
         }
@@ -2549,7 +2684,7 @@ namespace CultistTech.Runtime.UI
 
             if (!_isRunning)
             {
-                countdownText.text = "就绪";
+                countdownText.text = UseChinese ? "就绪" : "Ready";
                 countdownText.color = new Color(0.82f, 0.86f, 0.92f, 0.96f);
                 return;
             }
@@ -2557,7 +2692,9 @@ namespace CultistTech.Runtime.UI
             if (!IsSituationModeActive() || _runningSituation == null)
             {
                 var remaining = Mathf.Max(0f, _legacyDuration - _legacyProgress);
-                countdownText.text = $"倒计时 {remaining:0.0}秒";
+                countdownText.text = UseChinese
+                    ? $"倒计时 {remaining:0.0}秒"
+                    : $"Countdown {remaining:0.0}s";
                 countdownText.color = new Color(0.96f, 0.92f, 0.77f, 1f);
                 return;
             }
@@ -2568,12 +2705,16 @@ namespace CultistTech.Runtime.UI
                 var remainingTicksText = phase.totalTicks > 0
                     ? Mathf.Max(0, phase.totalTicks - _runningSituation.phaseTicksDone).ToString()
                     : "∞";
-                countdownText.text = $"下次Tick {nextTickSec:0.0}秒 | 剩余 {remainingTicksText}";
+                countdownText.text = UseChinese
+                    ? $"下次Tick {nextTickSec:0.0}秒 | 剩余 {remainingTicksText}"
+                    : $"Next tick {nextTickSec:0.0}s | Remaining {remainingTicksText}";
             }
             else
             {
                 var remainingTicks = Mathf.Max(0, _runningSituation.totalTicks - _runningSituation.ticksDone);
-                countdownText.text = $"下次Tick {nextTickSec:0.0}秒 | 剩余 {remainingTicks}";
+                countdownText.text = UseChinese
+                    ? $"下次Tick {nextTickSec:0.0}秒 | 剩余 {remainingTicks}"
+                    : $"Next tick {nextTickSec:0.0}s | Remaining {remainingTicks}";
             }
 
             countdownText.color = new Color(0.98f, 0.88f, 0.66f, 1f);
@@ -2607,12 +2748,13 @@ namespace CultistTech.Runtime.UI
             text.color = new Color(0.82f, 0.86f, 0.92f, 0.96f);
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 9;
+            text.fontSizeMin = 11;
             text.fontSizeMax = 15;
             text.overflowMode = TextOverflowModes.Overflow;
             text.margin = new Vector4(8f, 4f, 8f, 4f);
             text.raycastTarget = false;
-            text.text = "就绪";
+            text.extraPadding = true;
+            text.text = UseChinese ? "就绪" : "Ready";
 
             countdownText = text;
         }
@@ -2645,11 +2787,12 @@ namespace CultistTech.Runtime.UI
             text.color = new Color(0.92f, 0.92f, 0.92f, 1f);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 10;
+            text.fontSizeMin = 11;
             text.fontSizeMax = 18;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.margin = new Vector4(8f, 6f, 8f, 6f);
             text.raycastTarget = false;
+            text.extraPadding = true;
 
             previewText = text;
         }
@@ -2682,11 +2825,12 @@ namespace CultistTech.Runtime.UI
             text.color = new Color(0.94f, 0.9f, 0.78f, 1f);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 9;
+            text.fontSizeMin = 11;
             text.fontSizeMax = 14;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.margin = new Vector4(8f, 4f, 8f, 4f);
             text.raycastTarget = false;
+            text.extraPadding = true;
             text.text = string.Empty;
             text.gameObject.SetActive(false);
 
@@ -2721,11 +2865,12 @@ namespace CultistTech.Runtime.UI
             text.color = new Color(0.84f, 0.9f, 0.96f, 1f);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 9;
+            text.fontSizeMin = 11;
             text.fontSizeMax = 14;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.margin = new Vector4(8f, 4f, 8f, 4f);
             text.raycastTarget = false;
+            text.extraPadding = true;
             text.text = string.Empty;
 
             countersText = text;
@@ -2759,11 +2904,12 @@ namespace CultistTech.Runtime.UI
             text.color = new Color(0.94f, 0.32f, 0.32f, 1f);
             text.textWrappingMode = TextWrappingModes.Normal;
             text.enableAutoSizing = true;
-            text.fontSizeMin = 9;
+            text.fontSizeMin = 11;
             text.fontSizeMax = 14;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.margin = new Vector4(8f, 4f, 8f, 4f);
             text.raycastTarget = false;
+            text.extraPadding = true;
             text.text = string.Empty;
             text.gameObject.SetActive(false);
 

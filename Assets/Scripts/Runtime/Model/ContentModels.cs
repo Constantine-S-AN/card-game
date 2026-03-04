@@ -409,8 +409,13 @@ namespace CultistTech.Runtime.Model
         public int value;
 
         public float p = 1f;
+
+        // Recursive branches are content-only (JSON) and should not be inspected by Unity's serializer.
+        [NonSerialized]
+        [JsonProperty("then")]
         public List<SituationEffect> then = new();
 
+        [NonSerialized]
         [JsonProperty("else")]
         public List<SituationEffect> elseEffects = new();
 
@@ -432,7 +437,13 @@ namespace CultistTech.Runtime.Model
         public bool onlyIfNoCaptureYet;
         public string blockByInputTag = string.Empty;
         public bool consumeBlockingInput = true;
+
+        [NonSerialized]
+        [JsonProperty("onCaptured")]
         public List<SituationEffect> onCaptured = new();
+
+        [NonSerialized]
+        [JsonProperty("onMiss")]
         public List<SituationEffect> onMiss = new();
     }
 

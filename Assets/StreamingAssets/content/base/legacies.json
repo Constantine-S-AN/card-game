@@ -31,7 +31,7 @@
       "startingElements": [
         {
           "id": "note",
-          "count": 2
+          "count": 6
         },
         {
           "id": "lore",
@@ -70,6 +70,45 @@
         },
         {
           "id": "notoriety_1",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "tutorial",
+      "title": "Tutorial Role",
+      "description": "A guided starter set for a clear path from opening moves to the Ascension win ending.",
+      "startingElements": [
+        {
+          "id": "note",
+          "count": 2
+        },
+        {
+          "id": "tool_pen",
+          "count": 1
+        },
+        {
+          "id": "coin",
+          "count": 2
+        },
+        {
+          "id": "mood_1",
+          "count": 1
+        },
+        {
+          "id": "health_a",
+          "count": 1
+        },
+        {
+          "id": "progress",
+          "count": 1
+        },
+        {
+          "id": "lore",
+          "count": 1
+        },
+        {
+          "id": "mystique_1",
           "count": 1
         }
       ]

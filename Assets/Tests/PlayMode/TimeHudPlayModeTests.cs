@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
 #endif
@@ -66,6 +67,79 @@ namespace CultistTech.Tests.PlayMode
 
             Assert.IsFalse(tableRoot.IsSimulationPaused);
             Assert.IsFalse(timePassesView.IsPauseOverlayVisible);
+        }
+
+        [UnityTest]
+        public IEnumerator PlayMode_TimeDoesNotAdvance_BeforeLegacyIsStarted()
+        {
+            var tableRoot = default(TableRoot);
+            yield return LoadMainSceneAndWaitForTableRoot(value => tableRoot = value);
+
+            tableRoot.ResetToInitialState();
+            yield return null;
+
+            var runLoop = GetPrivateField<RunLoopSystem>(tableRoot, "_runLoopSystem");
+            Assert.NotNull(runLoop);
+            Assert.AreEqual(RunState.SelectingLegacy, runLoop.State);
+
+            var elapsedBefore = GetPrivateField<float>(tableRoot, "_worldElapsedSec");
+            var tickBefore = GetPrivateField<int>(tableRoot, "_simulationTick");
+
+            for (var frame = 0; frame < 12; frame += 1)
+            {
+                yield return null;
+            }
+
+            var elapsedAfter = GetPrivateField<float>(tableRoot, "_worldElapsedSec");
+            var tickAfter = GetPrivateField<int>(tableRoot, "_simulationTick");
+
+            Assert.AreEqual(elapsedBefore, elapsedAfter, 0.0001f, "World time should stay frozen before legacy start.");
+            Assert.AreEqual(tickBefore, tickAfter, "Simulation tick should stay frozen before legacy start.");
+            Assert.AreEqual(RunState.SelectingLegacy, runLoop.State);
+        }
+
+        [UnityTest]
+        public IEnumerator PlayMode_TutorialLegacy_ShowsStepGuidePanel()
+        {
+            var tableRoot = default(TableRoot);
+            yield return LoadMainSceneAndWaitForTableRoot(value => tableRoot = value);
+
+            tableRoot.ResetToInitialState();
+            yield return null;
+
+            var runLoop = GetPrivateField<RunLoopSystem>(tableRoot, "_runLoopSystem");
+            Assert.NotNull(runLoop);
+            Assert.AreEqual(RunState.SelectingLegacy, runLoop.State);
+
+            var worldCycleCount = GetPrivateField<int>(tableRoot, "_worldCycleCount");
+            var started = runLoop.StartRun("tutorial", worldCycleCount, (definitionId, count) =>
+            {
+                for (var index = 0; index < Mathf.Max(1, count); index += 1)
+                {
+                    tableRoot.SpawnCard(definitionId, Vector2.zero, sourceType: "playmode_tutorial", sourceId: "guide_panel");
+                }
+            });
+
+            Assert.IsTrue(started, "Tutorial legacy should be startable.");
+            Assert.AreEqual(RunState.Playing, runLoop.State);
+            yield return null;
+
+            var panelRect = GetPrivateField<RectTransform>(tableRoot, "_tutorialGuidePanelRoot");
+            Assert.NotNull(panelRect, "Tutorial guide panel should be created.");
+            Assert.IsTrue(panelRect.gameObject.activeSelf, "Tutorial guide panel should be visible in tutorial legacy.");
+
+            var stationHighlightRect = GetPrivateField<RectTransform>(tableRoot, "_tutorialStationHighlightRoot");
+            Assert.NotNull(stationHighlightRect, "Tutorial station highlight should be created.");
+            Assert.IsTrue(stationHighlightRect.gameObject.activeSelf, "Tutorial station highlight should be visible.");
+
+            var cardHighlightsRoot = GetPrivateField<RectTransform>(tableRoot, "_tutorialCardHighlightsRoot");
+            Assert.NotNull(cardHighlightsRoot, "Tutorial card highlights root should be created.");
+            Assert.IsTrue(cardHighlightsRoot.gameObject.activeSelf, "Tutorial card highlights should be visible.");
+
+            var scaleDownButton = GetPrivateField<Button>(tableRoot, "_tutorialGuideScaleDownButton");
+            var scaleUpButton = GetPrivateField<Button>(tableRoot, "_tutorialGuideScaleUpButton");
+            Assert.NotNull(scaleDownButton, "Tutorial guide scale-down button should be created.");
+            Assert.NotNull(scaleUpButton, "Tutorial guide scale-up button should be created.");
         }
 
         private static IEnumerator LoadMainSceneAndWaitForTableRoot(System.Action<TableRoot> onReady)
